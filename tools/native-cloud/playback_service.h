@@ -23,14 +23,25 @@ static void native_lookup_like(const char *id);
 #ifndef AUDIO_HOLD
 #define AUDIO_HOLD "/data/rockbox-zx300/network/sony-audio"
 #endif
+#ifndef AUDIO_MODE
+#define AUDIO_MODE "/data/rockbox-zx300/network/audio-mode"
+#endif
+#ifndef BT_OBSERVED
+#define BT_OBSERVED "/data/player-bridge-guard/bt-volume-observed"
+#endif
 #ifndef PAN_STATUS_FILE
 #define PAN_STATUS_FILE "/tmp/zx300-pan-r22/status"
 #endif
-static bool native_bluetooth(void){return access(AUDIO_HOLD,F_OK)==0;}
+static int native_audio_mode_file(void){
+ char text[24];FILE*f=fopen(AUDIO_MODE,"r");if(!f)return 0;
+ text[0]=0;if(fgets(text,sizeof text,f))text[strcspn(text,"\r\n")]=0;fclose(f);
+ return !strcmp(text,"bluetooth")?2:!strcmp(text,"wired")?1:0;
+}
+static bool native_bluetooth(void){int m=native_audio_mode_file();if(m)return m==2;return access(AUDIO_HOLD,F_OK)==0;}
 #ifndef BALANCED_MODE
 #define BALANCED_MODE "/data/rockbox-zx300/network/balanced-audio"
 #endif
-static bool native_balanced(void){return !native_bluetooth()&&access(BALANCED_MODE,F_OK)==0;}
+static bool native_balanced(void){if(native_audio_mode_file())return false;return !native_bluetooth()&&access(BALANCED_MODE,F_OK)==0;}
 static const char*native_output(void){return native_bluetooth()?"sony-bluetooth":native_balanced()?"balanced":"wired";}
 static const char*native_volume_path(void){return native_bluetooth()?"/data/rockbox-zx300/native-cloud-bt-volume":native_balanced()?"/data/rockbox-zx300/native-cloud-balanced-volume":"/data/rockbox-zx300/native-cloud-volume";}
 static void native_line(const char *path,char *out,size_t size){out[0]=0;FILE*f=fopen(path,"r");if(!f)return;if(fgets(out,size,f))out[strcspn(out,"\r\n")]=0;fclose(f);}
@@ -560,21 +571,42 @@ static void native_toggle(void){
  if(!native.player){if(native.start_seek&&!native.waiting&&*native.stream_path){native.paused=false;native_hold_stream(false);native.download_attempt=0;native.download_deadline=0;native.output_resume=true;native.reconnect_deadline=native.reconnect_after=0;native.reconnect_attempt=0;native.output_deadline=now()+60000;return;}if(native.waiting){native.paused=!native.paused;if(native.paused){native_cancel_auto_cache();native_hold_stream(true);}else native_hold_stream(false);return;}if(native.queue)native_play(native.index);return;}
  native.paused=!native.paused;if(native.paused){native_cancel_auto_cache();native_hold_stream(true);}else native_hold_stream(false);decoder_control(PB_PAUSE,native.paused);
 }
-static void native_volume(int v){
- if(v<0)v=0;if(v>120)v=120;native.volume=v;native.volume_revision++;decoder_control(PB_VOLUME,(unsigned)v);
+static uint64_t native_volume_user_at = 0;
+static void native_write_volume_file(int v){
  const char*path=native_volume_path();
  char temp[128];snprintf(temp,sizeof(temp),"%s.new",path);FILE*f=fopen(temp,"w");if(f){fprintf(f,"%d\n",v);if(!fclose(f))rename(temp,path);}
 }
+static void native_volume(int v){
+ if(v<0)v=0;if(v>120)v=120;native.volume=v;native.volume_revision++;native_volume_user_at=now();decoder_control(PB_VOLUME,(unsigned)v);native_write_volume_file(v);
+}
 static void native_load_volume(void){
  char text[24];native_line(native_volume_path(),text,sizeof(text));
- char *end;long v=strtol(text,&end,10);native.volume=*text&&!*end&&v>=0&&v<=120?v:((native_bluetooth()||native_balanced())?24:31);native.volume_revision++;
+ char *end;long v=strtol(text,&end,10);native.volume=*text&&!*end&&v>=0&&v<=120?v:((native_bluetooth()||native_balanced())?24:31);native.volume_revision++;native_volume_user_at=now();
+}
+static void native_bt_observed_tick(void){
+ if(!native_bluetooth())return;
+ char text[24];native_line(BT_OBSERVED,text,sizeof(text));char *end;long raw=strtol(text,&end,10);
+ if(!*text||*end||raw<0||raw>127)return;
+ int ui=(int)((raw*120+63)/127);
+ if(ui==native.volume)return;
+ if(now()-native_volume_user_at<2000)return;
+ native.volume=ui;native.volume_revision++;native_write_volume_file(ui);
+}
+static int native_last_mode = -1;
+static uint64_t native_mode_next = 0;
+static void native_mode_tick(void){
+ uint64_t t=now();if(t<native_mode_next)return;native_mode_next=t+100;
+ int mode=native_audio_mode_file();
+ if(!mode)native_last_mode=0;
+ else if(mode!=native_last_mode){native_last_mode=mode;native_load_volume();decoder_control(PB_VOLUME,(unsigned)native.volume);}
+ native_bt_observed_tick();
 }
 static void native_key(unsigned code,int value){
  if(!native.active||code>KEY_MAX)return;
  if(code==35){native.hold=value!=0;return;}
  bool was_down=native.key_down[code],pressed=value!=0&&value!=2&&!was_down;
  native.key_down[code]=value!=0;if(native.hold)return;
- if(pressed||(value==2&&was_down)){if(code==115)native_volume(native.volume+1);if(code==114)native_volume(native.volume-1);}
+ if(pressed||(value==2&&was_down)){int step=native_bluetooth()?4:1;if(code==115)native_volume(native.volume+step);if(code==114)native_volume(native.volume-step);}
  if(pressed){if(code==105)native_play_previous();if(code==106)native_play_next();if(code==28)native_toggle();}
 }
 static int native_qr_encode(const char*text,char*out,size_t capacity){
@@ -650,6 +682,7 @@ static void native_tick(void){
 #endif
  native_wake(native_should_wake());
  native_save_tick();
+ native_mode_tick();
  /* A missing UI heartbeat expires only idle sessions, not ongoing playback,
   * buffering, a bounded download retry or an output handoff. */
  if(native.active&&!native_playback_pending()&&now()-native.heartbeat>20000)native_close();

@@ -26,16 +26,17 @@
 
 static const char *SOCKET_PATH = "/tmp/zx300-walkman-player.sock";
 static const char *LOG_PATH = "/data/player-bridge-guard/player.log";
+static const char *MODE_PATH = "/data/rockbox-zx300/network/audio-mode";
 
 static volatile sig_atomic_t g_stop = 0;
 static bool g_paused = false;
 static bool g_active = false;
 static bool g_restore_needed = false;
 static int g_volume = 31;
-static unsigned g_seek = 0;
-
 static snd_ctl_t *g_ctl = nullptr;
 static bool g_ctl_tried = false;
+static unsigned g_seek = 0;
+
 static char g_stream_file[700];
 static unsigned long g_stream_total = 0;
 static int g_stream_port = 0;
@@ -92,6 +93,57 @@ static int master_apply(int level) {
 static void master_close() {
     if (g_ctl) snd_ctl_close(g_ctl);
     g_ctl = nullptr;
+    g_ctl_tried = false;
+}
+/* The jack's output device is off while A2DP owns playback.  The codec master
+ * only attenuates the analogue path; use the AVRCP path whenever the jack is
+ * off. */
+static int output_device_read() {
+    if (master_open() < 0) return -1;
+    snd_ctl_elem_info_t *info;
+    snd_ctl_elem_value_t *value;
+    snd_ctl_elem_info_alloca(&info);
+    snd_ctl_elem_value_alloca(&value);
+    snd_ctl_elem_info_set_interface(info, SND_CTL_ELEM_IFACE_MIXER);
+    snd_ctl_elem_info_set_name(info, "output device");
+    if (snd_ctl_elem_info(g_ctl, info) < 0) return -1;
+    if (snd_ctl_elem_info_get_count(info) != 1) return -1;
+    snd_ctl_elem_type_t type = snd_ctl_elem_info_get_type(info);
+    snd_ctl_elem_value_set_interface(value, SND_CTL_ELEM_IFACE_MIXER);
+    snd_ctl_elem_value_set_name(value, "output device");
+    if (snd_ctl_elem_read(g_ctl, value) < 0) return -1;
+    if (type == SND_CTL_ELEM_TYPE_INTEGER) return snd_ctl_elem_value_get_integer(value, 0);
+    if (type == SND_CTL_ELEM_TYPE_ENUMERATED) return snd_ctl_elem_value_get_enumerated(value, 0);
+    return -1;
+}
+static int current_mode() {
+    int value = output_device_read();
+    if (value >= 0) return value > 0 ? 1 : 2;
+    return access("/data/rockbox-zx300/network/sony-audio", F_OK) == 0 ? 2 : 1;
+}
+static void mode_publish(int mode) {
+    char temp[160];
+    snprintf(temp, sizeof temp, "%s.new", MODE_PATH);
+    FILE *f = fopen(temp, "w");
+    if (!f) return;
+    fprintf(f, "%s\n", mode == 2 ? "bluetooth" : "wired");
+    if (!fclose(f)) rename(temp, MODE_PATH);
+}
+static int g_mode = -1;
+static uint64_t g_mode_next = 0;
+static void mode_refresh() {
+    int mode = current_mode();
+    if (mode != g_mode) {
+        g_mode = mode;
+        mode_publish(mode);
+        logf_("audio mode=%s", mode == 2 ? "bluetooth" : "wired");
+    }
+}
+static void mode_tick() {
+    uint64_t now = now_ms();
+    if (now < g_mode_next) return;
+    g_mode_next = now + 250;
+    mode_refresh();
 }
 
 static void emit_line(const char *line) {
@@ -162,6 +214,21 @@ static int bridge_command(const char *cmd, const char *ok_prefix) {
     char reply[512];
     if (bridge_request(cmd, reply, sizeof reply, 1, 80) < 0) return -1;
     return ok_prefix && strncmp(reply, ok_prefix, strlen(ok_prefix)) == 0 ? 0 : -1;
+}
+
+static void bridge_volume(int level) {
+    char cmd[32];
+    snprintf(cmd, sizeof cmd, "VOLUME %d", level);
+    if (bridge_command(cmd, "OK") < 0) logf_("volume command failed level=%d", level);
+}
+
+static void apply_volume(int level) {
+    mode_refresh();
+    if (g_mode == 1) {
+        if (master_apply(level) < 0) logf_("wired volume failed level=%d", level);
+    } else {
+        bridge_volume(level);
+    }
 }
 
 static void restore_bridge() {
@@ -478,7 +545,7 @@ static void handle_command(const char *line) {
     } else if (sscanf(line, "volume %u", &v) == 1) {
         if (v <= 120) {
             g_volume = (int)v;
-            master_apply(g_volume);
+            apply_volume(g_volume);
         }
     }
 }
@@ -510,7 +577,7 @@ int main(int argc, char **argv) {
     if (bridge_request("STATUS", reply, sizeof reply, 12, 100) < 0)
         transport_error("bridge socket unavailable");
 
-    master_apply(g_volume);
+    apply_volume(g_volume);
 
     uint64_t last_emit = 0;
     unsigned long received = 0, total = 0;
@@ -520,6 +587,7 @@ int main(int argc, char **argv) {
     while (!g_stop) {
         read_commands();
         if (g_stop) break;
+        mode_tick();
         bool is_stream = is_stream_path(path);
         if (file_complete(path, &received, &total)) {
             if (is_stream) {
@@ -600,6 +668,7 @@ int main(int argc, char **argv) {
     while (!g_stop) {
         read_commands();
         if (g_stop) break;
+        mode_tick();
         int cur = 0, dur = 0, cloud = 0, bp = 0;
         if (bridge_status(&cur, &dur, &cloud, &bp) < 0) {
             logf_("status failed; restoring");
@@ -624,6 +693,5 @@ int main(int argc, char **argv) {
         nap_ms(20);
     }
     restore_bridge();
-    master_close();
     return 0;
 }

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+﻿// SPDX-License-Identifier: MIT
 // In-process PlayerService bridge for HgrmMediaPlayerApp.
 //
 // It does not replace the stock PlayEventListener. It only observes the stock
@@ -20,6 +20,7 @@
 #include <dlfcn.h>
 #include <functional>
 #include <memory>
+#include <new>
 #include <mutex>
 #include <string>
 #include <sys/socket.h>
@@ -44,6 +45,7 @@ extern "C" void _ZN3pst8services13playerservice4util4NodeINS2_7UriInfoEED1Ev(voi
 
 static const char *SOCKET_PATH = "/tmp/zx300-walkman-player.sock";
 static const char *LOG_PATH = "/data/player-bridge-guard/bridge.log";
+static const char *BT_OBSERVED_PATH = "/data/player-bridge-guard/bt-volume-observed";
 
 static std::mutex g_lock;
 static std::mutex g_op;
@@ -822,6 +824,222 @@ static int cloud_seek(int ms) {
     return rc;
 }
 
+// The headphones own the Bluetooth volume.  The 3.5 mm level is the codec
+// master, but the A2DP encoder is upstream of that attenuator, so the jack
+// control cannot change Bluetooth playback.  The sink is driven over AVRCP
+// instead.  SetCurrentVolume is inert on this hardware; the step methods work
+// and the sink reports its real level through OnNotifyChangeVolume.  Walk the
+// sink toward the requested level, waiting for each report so the result is
+// closed-loop.  This is deliberately separate from the wired ALSA path.
+static std::atomic<int> g_bt_sink{-1};
+struct BtVolumeListener {
+    virtual ~BtVolumeListener() {}
+    virtual void OnNotifyAvSrcConnectionStatus(const void *, const void *, const void *) {}
+    virtual void OnNotifyAvrcpConnectionStatus(const void *, const void *, const void *) {}
+    virtual void OnNotifyConnectInformation(const void *, const void *, const void *) {}
+    virtual void OnNotifyAvrcpGetPlayStatus(const void *, const void *, const void *) {}
+    virtual void OnNotifyAvrcpGetMediaAttribute(const void *, const void *, const void *) {}
+    virtual void OnNotifyError(const void *, const void *, const void *) {}
+    virtual void NotifyConfigiration(const void *, const void *, const void *) {}
+    virtual void OnNotifySoundStatus(const void *, const void *, const void *) {}
+    virtual void OnNotifyChangeVolume(const unsigned char &v) { g_bt_sink.store((int)v); }
+    virtual void OnNotifyUpdateCapabilities(const void *, const void *, const void *) {}
+};
+
+static BtVolumeListener g_bt_listener;
+static void *g_bt_client = nullptr;
+static std::atomic<bool> g_bt_listener_ready{false};
+static std::atomic<bool> g_bt_worker{false};
+static std::atomic<int> g_bt_target{-1};
+
+static void *bt_slot(void *obj, int index) {
+    void **vptr = *reinterpret_cast<void ***>(obj);
+    return vptr[index];
+}
+
+static void *bt_client(void) {
+    if (g_bt_client) return g_bt_client;
+    /* The app's loader does not resolve this Sony service library for a
+     * preloaded object, even though the app itself maps it and the library
+     * sits in its namespace.  dlopen it explicitly instead of carrying it as
+     * DT_NEEDED. */
+    const char *sym = "_ZN3pst8services33BtTransmitterServiceClientFactory14CreateInstanceEv";
+    void *fn = dlsym(RTLD_DEFAULT, sym);
+    if (!fn) {
+        static void *handle = nullptr;
+        if (!handle) {
+            handle = dlopen("/system/vendor/sony/lib/libBtTransmitterService.so", RTLD_NOW | RTLD_GLOBAL);
+            if (!handle) {
+                static bool logged = false;
+                if (!logged) { logged = true; logline("volume bt dlopen failed: %s", dlerror()); }
+                return nullptr;
+            }
+        }
+        fn = dlsym(handle, sym);
+    }
+    if (!fn) {
+        logline("volume bt factory missing");
+        return nullptr;
+    }
+    try {
+        typedef void *(*FnCreate)(void);
+        g_bt_client = ((FnCreate)fn)();
+    } catch (...) {
+        g_bt_client = nullptr;
+    }
+    if (!g_bt_client) logline("volume bt client unavailable");
+    return g_bt_client;
+}
+
+static bool bt_listener_start(void) {
+    if (g_bt_listener_ready.load()) return true;
+    void *client = bt_client();
+    if (!client) return false;
+    try {
+        typedef int (*FnAdd)(void *, void *, const std::string *);
+        std::string key;
+        int rc = ((FnAdd)bt_slot(client, 39))(client, (void *)&g_bt_listener, &key);
+        if (rc == 0) {
+            g_bt_listener_ready.store(true);
+            logline("volume bt listener ready");
+            return true;
+        }
+        logline("volume bt listener failed rc=%d", rc);
+    } catch (...) {
+        logline("volume bt listener threw");
+    }
+    return false;
+}
+
+static bool bt_step(bool up) {
+    if (!g_bt_client) return false;
+    try {
+        typedef int (*Fn0)(void *);
+        int rc = ((Fn0)bt_slot(g_bt_client, up ? 17 : 16))(g_bt_client);
+        if (rc == 0) logline("volume bt step failed dir=%d", up ? 1 : -1);
+        return rc != 0;
+    } catch (...) {
+        return false;
+    }
+}
+
+static int g_bt_observed = -2;
+static void bt_observed_write(int sink) {
+    if (sink < 0 || sink > 127 || sink == g_bt_observed) return;
+    char temp[160];
+    snprintf(temp, sizeof temp, "%s.new", BT_OBSERVED_PATH);
+    FILE *f = fopen(temp, "w");
+    if (!f) return;
+    fprintf(f, "%d\n", sink);
+    if (!fclose(f)) {
+        if (rename(temp, BT_OBSERVED_PATH) == 0) g_bt_observed = sink;
+    }
+}
+
+static void bt_volume_worker(void) {
+    int last_target = -1;
+    int last_dir = 0;
+    int steps = 0;
+    bool probe_up = true;
+    while (true) {
+        int sink = g_bt_sink.load();
+        if (sink >= 0) bt_observed_write(sink);
+        int target = g_bt_target.load();
+        if (target < 0) {
+            last_target = -1;
+            usleep(50000);
+            continue;
+        }
+        if (!bt_client()) {
+            usleep(500000);
+            continue;
+        }
+        if (!g_bt_listener_ready.load() && !bt_listener_start()) {
+            usleep(500000);
+            continue;
+        }
+        if (target != last_target) {
+            last_target = target;
+            last_dir = 0;
+            steps = 0;
+            probe_up = (target * 127 + 60) / 120 >= 64;
+        }
+        int target_sink = (target * 127 + 60) / 120;
+        if (sink < 0) {
+            /* Give a just-registered listener a moment to replay the sink
+             * level before poking it with a step. */
+            if (steps == 0) {
+                usleep(500000);
+                sink = g_bt_sink.load();
+                if (sink >= 0) { bt_observed_write(sink); continue; }
+            }
+            /* Registration does not always replay the current sink level.  A
+             * single step makes the sink answer with OnNotifyChangeVolume. */
+            if (steps >= 6) {
+                logline("volume bt cannot read sink target=%d", target);
+                g_bt_target.store(-1); last_target = -1;
+                continue;
+            }
+            bt_step(probe_up);
+            last_dir = probe_up ? 1 : -1;
+            probe_up = !probe_up;
+            steps++;
+            logline("volume bt probe target=%d dir=%d", target, last_dir);
+            usleep(400000);
+            continue;
+        }
+        int delta = target_sink - sink;
+        if (delta == 0) {
+            if (g_bt_target.load() == target) {
+                logline("volume bt reached target=%d sink=%d", target, sink);
+                g_bt_target.store(-1); last_target = -1;
+            }
+            usleep(50000);
+            continue;
+        }
+        int dir = delta > 0 ? 1 : -1;
+        if (last_dir != 0 && dir != last_dir) {
+            /* The previous step crossed the target.  Stop on the reached
+             * step instead of stepping back and oscillating forever. */
+            if (g_bt_target.load() == target) {
+                logline("volume bt passed target=%d sink=%d", target, sink);
+                g_bt_target.store(-1); last_target = -1;
+            }
+            usleep(50000);
+            continue;
+        }
+        if (steps >= 40) {
+            logline("volume bt step limit target=%d sink=%d", target, sink);
+            g_bt_target.store(-1); last_target = -1;
+            continue;
+        }
+        logline("volume bt step target=%d sink=%d dir=%d", target, sink, dir);
+        if (!bt_step(dir > 0)) {
+            logline("volume bt step failed target=%d sink=%d", target, sink);
+            g_bt_target.store(-1); last_target = -1;
+            continue;
+        }
+        last_dir = dir;
+        steps++;
+        usleep(180000);
+    }
+}
+
+static void bt_volume_start(void) {
+    bool expected = false;
+    if (g_bt_worker.compare_exchange_strong(expected, true)) {
+        std::thread(bt_volume_worker).detach();
+    }
+}
+
+static int cloud_volume(int level) {
+    if (level < 0 || level > 120) return -1;
+    g_bt_target.store(level);
+    bt_volume_start();
+    logline("volume bt target=%d", level);
+    return 0;
+}
+
 extern "C" void handle_bridge_command(int fd, const char *cmd) {
     if (!strcmp(cmd, "STATUS")) {
         status_reply(fd);
@@ -852,9 +1070,15 @@ extern "C" void handle_bridge_command(int fd, const char *cmd) {
         reply(fd, rc == 0 ? "OK\n" : "ERR seek=%d\n", rc);
         return;
     }
+    if (!strncmp(cmd, "VOLUME ", 7)) {
+        int rc = cloud_volume(atoi(cmd + 7));
+        reply(fd, rc == 0 ? "OK\n" : "ERR volume=%d\n", rc);
+        return;
+    }
     reply(fd, "ERR unknown\n");
 }
 
 __attribute__((constructor)) static void bridge_loaded(void) {
+    unlink(BT_OBSERVED_PATH);
     logline("bridge loaded uid=%d", (int)getuid());
 }

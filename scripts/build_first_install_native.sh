@@ -13,8 +13,8 @@ sh "$root/tools/native-cloud/build_launcher.sh" "$cc" "$out" \
     "$deps/cjson-1.7.19" "$root/sources/astrapod/apps-ipod/ui"
 : "${SONY_SYSROOT:?set SONY_SYSROOT to the target C++ sysroot}"
 : "${SONY_LIBS:?set SONY_LIBS to the target Sony/C++ library directory}"
-"$cxx" -std=c++17 -O2 -I"$root/tools/native-cloud" -I"$root/tools/player-bridge" \
-    -I"$alsa/include" "$root/tools/player-bridge/bridge_player.cpp" \
+"$cxx" -std=c++17 -O2 -I"$alsa/include" -I"$root/tools/native-cloud" -I"$root/tools/player-bridge" \
+    "$root/tools/player-bridge/bridge_player.cpp" \
     -L"$alsa/lib" -L"$SONY_SYSROOT" -L"$SONY_LIBS" \
     -lasound -lc++ -lcxxrt -lpthread -ldl \
     -Wl,-rpath,/system/vendor/sony/lib:/system/lib -o "$out/cloud-player"

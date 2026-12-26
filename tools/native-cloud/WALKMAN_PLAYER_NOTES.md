@@ -81,7 +81,6 @@ SRC=/path/to/zx300-remix
 OUT=/path/to/current-build
 SONY_SYSROOT=/path/to/device-sysroot
 SONY_LIBS=/path/to/device-sony-libs
-ALSA=/opt/zx300-toolchain/alsa/usr
 CXX=/opt/zx300-toolchain/bin/zx300-g++
 
 # Bridge library, loaded into the stock HgrmMediaPlayerApp.
@@ -94,11 +93,12 @@ CXX=/opt/zx300-toolchain/bin/zx300-g++
   -Wl,-rpath,/system/vendor/sony/lib:/system/lib \
   -o "$OUT/libzx300_player_bridge.so"
 
-# Protocol helper; installed as network/cloud-player.
-"$CXX" -std=c++17 -O2 \
-  -I"$ALSA/include" \
+# Protocol helper; installed as network/cloud-player.  Wired volume uses the
+# codec's ALSA master; Bluetooth volume is sent by the bridge over AVRCP.
+ALSA=/opt/zx300-toolchain/alsa/usr
+"$CXX" -std=c++17 -O2 -I"$ALSA/include" \
   "$SRC/tools/player-bridge/bridge_player.cpp" \
-  -L"$SONY_SYSROOT/lib" -L"$SONY_LIBS" -L"$ALSA/lib" \
+  -L"$ALSA/lib" -L"$SONY_SYSROOT/lib" -L"$SONY_LIBS" \
   -lasound -lc++ -lcxxrt -lpthread -ldl \
   -Wl,-rpath,/system/vendor/sony/lib:/system/lib \
   -o "$OUT/cloud-player"

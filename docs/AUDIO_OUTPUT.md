@@ -1,6 +1,6 @@
 # 网易云输出设备与 4.4 mm 平衡接口
 
-> **历史记录（2026-12-27）**：C PCM 播放器及 minimp3/dr_flac 解码已移除；当前有线/蓝牙输出通过 PlayerService bridge。本页保留旧输出实现记录。
+> **历史记录（2026-12-27）**：C PCM 播放器及 minimp3/dr_flac 解码已移除；当前有线/蓝牙输出通过 PlayerService bridge，网易云输出选择 UI 已移除。音量按输出分开：有线写 CXD3778GF 的 ALSA `master volume`，蓝牙走 BtTransmitterService 的 AVRCP 步进；不再使用 VolumeService。本页保留旧输出实现记录。
 
 播放生命周期、异常处理与真机测试见[播放核心与发布验收](PLAYBACK_RUNTIME.md)。
 

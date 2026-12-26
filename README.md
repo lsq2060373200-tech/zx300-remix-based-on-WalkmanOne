@@ -67,7 +67,7 @@
 
 每日推荐的接口与列表结构参考了 [HyPlayer 的 NeteaseCloudMusicAPI](https://github.com/HyPlayer/NeteaseCloudMusicAPI/blob/main/NeteaseCloudMusicApi/CloudMusicApiProviders.cs) 和 [mygo-music-netease](https://github.com/sogud/mygo-music-netease/blob/main/index.js)。播放器复用本机已保存的网易云登录状态，无需部署这两个项目。项目地址也可在「设置 → 关于作者 → 开源致谢」查看。
 
-网易云右上角的输出快捷菜单支持 3.5 mm、4.4 mm 平衡和 Sony 蓝牙；切换会保留当前歌曲和进度并自动续播，暂停状态也会保留。验证范围见 [音频输出说明](docs/AUDIO_OUTPUT.md)。
+网易云不再提供音频输出选择；播放路由跟随 Sony 当前输出。音量按输出模式分开：有线写库存 CXD3778GF 的 ALSA `master volume`（0..120），蓝牙用 BtTransmitterService 的 AVRCP 步进并把耳机真实电平回写界面，两种输出各自保留音量。旧输出选择的验证记录见 [音频输出说明](docs/AUDIO_OUTPUT.md)。
 
 网易云播放页点“歌词”或轻点专辑封面，会立即定位当前播放句；换句采用渐变与平滑移动。手动翻看歌词后，停止滚动约 3.2 秒恢复跟随；点歌词可跳转到该句。长按封面仍可查看全屏封面。
 
