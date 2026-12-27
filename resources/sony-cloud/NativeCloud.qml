@@ -1296,7 +1296,7 @@ Rectangle {
  function cachedRowKind(index){
   if(!rows.catalog)return "track";
   var r=peekCatalogRow(index);
-  return r&&r.kind==="album"?"album":"track";
+  return !r?"":r.kind==="album"?"album":"track";
  }
  function localFolderPart(p){var i=p.lastIndexOf("/");return i>0?p.substring(0,i):p;}
  function localDirLabel(p){var n=localFolderPart(p),j=n.lastIndexOf("/");return j>=0?n.substring(j+1):n;}
@@ -2237,7 +2237,7 @@ Rectangle {
     MouseArea {
      id:trackTool;objectName:"CloudTrackTool"+index
      x:parent.width-68;y:28;width:64;height:76
-     visible:app.cachedList||app.playlistList
+     visible:(app.cachedList&&(!app.rows.catalog||app.cachedAlbumOpen||app.cachedRowKind(index)==="track"))||app.playlistList
      enabled:!!rowData.id&&!app.catalogJob
      property bool chosen:app.selectedCacheIds.indexOf(String(rowData.id))>=0
      onPressed:{pressedIndex=index;pressedId=String(rowData.id);}
