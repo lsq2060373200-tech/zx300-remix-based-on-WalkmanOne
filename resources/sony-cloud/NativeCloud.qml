@@ -2820,6 +2820,7 @@ Rectangle {
  property var cachePrompt:null
  readonly property var cacheBatch:sessionData.batch||({})
  property bool batchRunning:!!cacheBatch.running
+ readonly property bool batchPaused:batchRunning&&(cacheBatch.paused===true||cacheBatch.status==="paused"||cacheBatch.status==="pausing"||((cacheBatch.status==="waiting"||cacheBatch.status==="memory")&&cacheBatch.bypass!==true))
  property bool showBatch:!!cacheBatch.status&&(cachedList||batchList||playlistList)&&!selectingCache
  property bool selectedPage:{
   if(listing==="cached"&&!cachedAlbumOpen&&cachedGroupTicket){
@@ -3381,8 +3382,12 @@ Rectangle {
   }
   Row {anchors.horizontalCenter:parent.horizontalCenter;y:72;width:408;height:86
    Item {width:102;height:86
-    Rectangle {objectName:"CloudVolumeDownloadBarBg";x:13;y:16;width:76;height:5;radius:2.5;color:"#33ffffff"
+    Rectangle {objectName:"CloudVolumeDownloadBarBg";x:app.batchRunning?4:13;y:16;width:app.batchRunning?56:76;height:5;radius:2.5;color:"#33ffffff"
      Rectangle {objectName:"CloudVolumeDownloadBar";width:parent.width*app.batchProgress(app.cacheBatch);height:5;radius:2.5;color:app.accent}
+    }
+    Rectangle {objectName:"CloudVolumeBatchToggleBg";visible:app.batchRunning;x:64;y:4;width:30;height:30;radius:15;color:batchToggle.pressed?menuPressed:(app.batchPaused?app.accent:"#33ffffff")
+     Loader {anchors.centerIn:parent;width:16;height:16;sourceComponent:glyph;property string symbol:app.batchPaused?"play":"pause";property color ink:app.batchPaused?baseInk:primary}
+     MouseArea {id:batchToggle;objectName:"CloudVolumeBatchToggle";anchors.fill:parent;onClicked:{if(!app.cacheBatch.running)return;app.action(app.batchPaused?"batch-resume":"batch-pause");volumeHide.restart();}}
     }
     Text {objectName:"CloudVolumeUndownloaded";font.family:app.uiFont;y:46;width:102;horizontalAlignment:Text.AlignHCenter;font.pixelSize:15;color:secondary;text:"未下载 "+app.batchRemaining(app.cacheBatch)}
    }

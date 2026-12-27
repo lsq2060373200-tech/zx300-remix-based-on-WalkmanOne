@@ -320,6 +320,8 @@ static bool native_action(cJSON*j){
  if(!strcmp(cmd,"close")){native_close();return true;}
   if(!strcmp(cmd,"batch-hide")){if(batch.running)return false;batch.status=NULL;return true;}
  if(!strcmp(cmd,"batch-stop")){batch_stop();return true;}
+  if(!strcmp(cmd,"batch-pause"))return batch_pause();
+  if(!strcmp(cmd,"batch-resume"))return batch_resume();
  if(batch.running&&(!strcmp(cmd,"logout")||!strcmp(cmd,"quality")))return false;
  if(!strcmp(cmd,"sony-db-update")){
   if(batch.running||native.clearing||native.jobs[0].pid)return false;

@@ -4,7 +4,7 @@ enum cache_stage { CACHE_READY, CACHE_PAGE, CACHE_AUDIO, CACHE_PUBLISH, CACHE_ME
 static struct {
     struct native_job job;
     enum cache_stage stage;
-    bool running,stopping,loaded,pre_publish,adopted,album;
+    bool running,stopping,loaded,pre_publish,adopted,album,paused,bypass;
     char playlist[20],path[512],quality[24],title[256],folder[160];
     const char *status;
     unsigned offset,total,saved,skipped,failed,at;
@@ -53,7 +53,7 @@ static void batch_finish(const char *status){
     media_stop(MEDIA_BATCH);
     batch_cleanup();
     cJSON_Delete(batch.page);batch.page=NULL;
-    batch.running=batch.stopping=false;batch.status=status;
+    batch.running=batch.stopping=batch.paused=batch.bypass=false;batch.status=status;
     playback_lease_update(&batch_lock,false,now());
 }
 static void batch_stop(void){
@@ -61,6 +61,23 @@ static void batch_stop(void){
     /* Let an atomic publication finish. Never SIGKILL a metadata writer. */
     if(batch.stage==CACHE_PUBLISH){batch.stopping=true;batch.status="stopping";return;}
     native_cancel(&batch.job.pid);batch_finish("cancelled");
+}
+static bool batch_pause(void){
+    if(!batch.running)return false;
+    batch.paused=true;batch.bypass=false;
+    if(batch.stage==CACHE_PUBLISH){
+        batch.status="pausing";
+        return true;
+    }
+    native_cancel(&batch.job.pid);batch_cleanup();
+    batch.status="paused";
+    return true;
+}
+static bool batch_resume(void){
+    if(!batch.running)return false;
+    batch.paused=false;batch.bypass=true;
+    if(!strcmp(batch.status,"paused")||!strcmp(batch.status,"pausing"))batch.status="reading";
+    return true;
 }
 static bool batch_start(const char *list){
     if(batch.running||native.clearing||native.jobs[0].pid||
@@ -121,6 +138,8 @@ static void batch_state(cJSON *state){
     if(*batch.folder)cJSON_AddStringToObject(j,"folder",batch.folder);
     cJSON_AddStringToObject(j,"status",batch.status);
     cJSON_AddBoolToObject(j,"running",batch.running);
+    cJSON_AddBoolToObject(j,"paused",batch.paused);
+    cJSON_AddBoolToObject(j,"bypass",batch.bypass);
     cJSON_AddNumberToObject(j,"total",batch.total);
     cJSON_AddNumberToObject(j,"saved",batch.saved);
     cJSON_AddNumberToObject(j,"skipped",batch.skipped);
@@ -196,11 +215,24 @@ static void batch_tick(void){
     if(!batch.running)return;
     /* Let an existing download finish. Cancelling on each pressure transition
      * would throw away a nearly complete track and start it again from zero. */
-    bool low=native_memory_busy();
+    bool low_raw=native_memory_busy();
+    bool yield_raw=native.waiting||native.buffering||native.stream.pid||native.prefetch.pid||
+               native.download_recovering||native.output_resume;
+    if(batch.bypass&&!low_raw&&!yield_raw)batch.bypass=false;
+    bool low=low_raw&&!batch.bypass;
+    bool yield=yield_raw&&!batch.bypass;
+    if(batch.paused){
+        if(batch.stage==CACHE_PUBLISH&&batch.job.pid)batch.status="pausing";
+        else{
+            if(batch.job.pid&&batch.stage!=CACHE_PUBLISH){
+                native_cancel(&batch.job.pid);batch_cleanup();
+            }
+            if(batch.stage!=CACHE_MEDIA)playback_lease_update(&batch_lock,false,now());
+            batch.status="paused";return;
+        }
+    }
     playback_lease_update(&batch_lock,!low||batch.job.pid||
                           (batch.stage==CACHE_MEDIA&&media.pid),now());
-    bool yield=native.waiting||native.buffering||native.stream.pid||native.prefetch.pid||
-               native.download_recovering||native.output_resume;
     if(batch.stage!=CACHE_PUBLISH){
         if(!native.active||strcmp(native_quality(),batch.quality)){batch_stop();return;}
         if(yield&&batch.stage==CACHE_AUDIO){
@@ -251,6 +283,7 @@ static void batch_tick(void){
         if(published){
             batch_companions();
             if(batch.stage==CACHE_MEDIA)return;
+            if(batch.paused){batch.status="paused";return;}
         }
     }
     if(batch.loaded&&batch.at>=(unsigned)cJSON_GetArraySize(batch.page)){
