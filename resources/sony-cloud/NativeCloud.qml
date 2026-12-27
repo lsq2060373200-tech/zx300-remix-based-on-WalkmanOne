@@ -1247,6 +1247,12 @@ Rectangle {
   }
   return out;
  }
+ function cachedSelectableTracks(){
+  if(listing!=="cached"||cachedAlbumOpen)return rows;
+  var out=[];
+  for(var i=0;i<rows.length;i++)if(rows[i]&&rows[i].kind!=="album")out.push(rows[i]);
+  return out;
+ }
  function localFolderPart(p){var i=p.lastIndexOf("/");return i>0?p.substring(0,i):p;}
  function localDirLabel(p){var n=localFolderPart(p),j=n.lastIndexOf("/");return j>=0?n.substring(j+1):n;}
  function groupLocalAlbums(items){
@@ -2067,7 +2073,7 @@ Rectangle {
     }
     Rectangle {
      x:app.selectingCache?358:app.batchList?198:238;y:2;width:app.batchList?140:100;height:44;radius:22
-     visible:(app.cachedList||app.batchList)&&rows.length>0&&!(app.cachedList&&!app.cachedAlbumOpen&&app.cachedHasGroups)
+     visible:(app.cachedList||app.batchList)&&rows.length>0
      color:manageTap.pressed?menuPressed:menuSurface;border.color:menuEdge;border.width:1
      Loader {visible:app.batchList;x:14;y:11;width:22;height:22;sourceComponent:glyph;property string symbol:"download";property color ink:primary}
      Text {font.family:app.uiFont;anchors.centerIn:parent;anchors.horizontalCenterOffset:app.batchList?12:0;color:primary;font.pixelSize:18
@@ -2179,12 +2185,12 @@ Rectangle {
     MouseArea {id:rowHit;objectName:"CloudTrackRow"+index;anchors.fill:parent;enabled:!!rowData.id&&(page==="network"?!app.phoneControlsBusy:true)
      onPressed:{pressedIndex=index;pressedId=String(rowData.id);}
      onClicked:{if(!samePress)return;if(app.cachedList&&app.selectingCache)app.toggleCacheId(rowData.id);else if(page==="network")app.selectWifi(rowData.id);else if(page==="queue")playFlow(index);else playAt(index);}
-     onPressAndHold:{if(!samePress)return;if(app.cachedList&&!app.batchRunning&&(app.cachedAlbumOpen||!app.cachedHasGroups)){app.selectingCache=true;app.toggleCacheId(rowData.id);}else if(listing!=="playlists"&&listing!=="albums"&&listing!=="album-search"&&page!=="network"){selectedSong=rowData;modal=true;}}
+     onPressAndHold:{if(!samePress)return;if(app.cachedList&&!app.batchRunning){app.selectingCache=true;app.toggleCacheId(rowData.id);}else if(listing!=="playlists"&&listing!=="albums"&&listing!=="album-search"&&page!=="network"){selectedSong=rowData;modal=true;}}
     }
     MouseArea {
      id:trackTool;objectName:"CloudTrackTool"+index
      x:parent.width-68;y:28;width:64;height:76
-     visible:(app.cachedList&&(app.cachedAlbumOpen||!app.cachedHasGroups))||app.playlistList
+     visible:app.cachedList||app.playlistList
      enabled:!!rowData.id&&!app.catalogJob
      property bool chosen:app.selectedCacheIds.indexOf(String(rowData.id))>=0
      onPressed:{pressedIndex=index;pressedId=String(rowData.id);}
@@ -2761,11 +2767,12 @@ Rectangle {
  property bool batchRunning:!!cacheBatch.running
  property bool showBatch:!!cacheBatch.status&&(cachedList||batchList||playlistList)&&!selectingCache
  property bool selectedPage:{
-  if(!rows.length||!selectingCache||selectedCacheIds.length<Math.min(rows.length,500))return false;
-  if(rows.catalog||rows.length>500)return true;
+  var list=listing==="cached"?cachedSelectableTracks():rows;
+  if(!list.length||!selectingCache||selectedCacheIds.length<Math.min(list.length,500))return false;
+  if(rows.catalog||list.length>500)return true;
   var ids={};
   for(var j=0;j<selectedCacheIds.length;j++)ids[selectedCacheIds[j]]=true;
-  for(var i=0;i<Math.min(rows.length,500);i++)if(!ids[rows[i].id])return false;
+  for(var i=0;i<Math.min(list.length,500);i++)if(!ids[list[i].id])return false;
   return true;
  }
  onCachedListChanged:if(!cachedList)exitCacheSelection()
@@ -2791,17 +2798,18 @@ Rectangle {
    catalogDispatch.restart();return;
   }
   // Cap destructive actions at the service's explicit 500-track guard.
-  if(rows.length>500&&selectedPage){selectedCacheIds=[];notice="";return;}
+  var selectable=listing==="cached"?cachedSelectableTracks():rows;
+  if(selectable.length>500&&selectedPage){selectedCacheIds=[];notice="";return;}
   var remove=selectedPage,before={},ids=[],i;
-  for(i=0;i<Math.min(500,rows.length);i++)before[rows[i].id]=true;
+  for(i=0;i<Math.min(500,selectable.length);i++)before[selectable[i].id]=true;
   for(i=0;i<selectedCacheIds.length;i++){
    var key=selectedCacheIds[i];
    if(!remove||!before[key])ids.push(key);
    delete before[key];
   }
   if(!remove){
-   for(i=0;i<rows.length&&ids.length<500;i++)if(before[rows[i].id])ids.push(String(rows[i].id));
-   if(rows.length>500)notice="一次最多选择 500 首";
+   for(i=0;i<selectable.length&&ids.length<500;i++)if(before[selectable[i].id])ids.push(String(selectable[i].id));
+   if(selectable.length>500)notice="一次最多选择 500 首";
   }
   selectedCacheIds=ids;
  }
@@ -3129,7 +3137,7 @@ Rectangle {
   visible:app.selectingCache&&app.cachedList;x:18;y:698;width:444;height:82;radius:30;z:9
   color:sheetInk;border.width:1;border.color:menuEdge
   MouseArea {anchors.fill:parent}
-  Text {x:18;height:82;width:144;verticalAlignment:Text.AlignVCenter;horizontalAlignment:Text.AlignHCenter;font.family:app.uiFont;font.pixelSize:21;color:primary;text:app.selectedPage?"取消全选":rows.length>500?"选满 500 首":"全选"
+  Text {x:18;height:82;width:144;verticalAlignment:Text.AlignVCenter;horizontalAlignment:Text.AlignHCenter;font.family:app.uiFont;font.pixelSize:21;color:primary;text:app.selectedPage?"取消全选":app.cachedList&&!app.cachedAlbumOpen&&app.cachedHasGroups?(app.cachedSelectableTracks().length>500?"选满 500 首":"全选单曲"):(rows.length>500?"选满 500 首":"全选")
    MouseArea {objectName:"CloudSelectPage";anchors.fill:parent;onClicked:app.toggleCachePage()}
   }
   Rectangle {x:184;y:12;width:244;height:58;radius:29;color:deleteTap.pressed?menuPressed:dangerWash;opacity:deleteTap.enabled?1:.5
