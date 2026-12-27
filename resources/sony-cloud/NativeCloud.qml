@@ -1115,6 +1115,16 @@ Rectangle {
   if(page==="list"&&listing==="playlists")return "p"+id;
   if(page==="list"&&listing==="albums")return "a"+id;
   if((page==="list"||page==="search")&&listing==="album-search")return "a"+id;
+  var aid=track.albumId===undefined||track.albumId===null?"":String(track.albumId);
+  var albumKey=/^\d+$/.test(aid)&&aid!=="0"?"a"+aid:"";
+  // Share one 240px album file across every song of that album. When
+  // offline without a known album thumbnail, keep the old per-song key so
+  // an already cached local cover is not replaced by a missing album file.
+  if(albumKey&&(networkConnected||thumbnailVersion(albumKey))){
+   if(page==="queue"||page==="flow")return albumKey;
+   if((page==="list"||page==="search")&&
+      (listing==="daily"||listing==="playlist"||listing==="album"||listing==="favorites"||listing==="search"))return albumKey;
+  }
   if(page==="list"||page==="search"){
    if(listing==="daily"||listing==="playlist"||listing==="album"||listing==="favorites"||listing==="search")return "s"+id;
   }
@@ -1251,7 +1261,7 @@ Rectangle {
  function chooseFolder(f){if(folderTarget==="local")action("local-folder",String(f||"."));else action("download-folder",String(f||"."));back();}
  function cacheSize(n){return (n/1048576).toFixed(1)+" MB";}
  function clearPlaybackCache(){clearCacheConfirm=false;action("clear-cache","",{confirm:true});}
- function parseRows(text){var a=[],lines=text.split("\n");total=0;for(var i=0;i<lines.length;i++){var s=lines[i].split("\t");if(s[0]==="page"){offset=Number(s[1]);total=Number(s[2]);}else if(s.length>=4 && /^\d+$/.test(s[0]))a.push({id:s[0],duration:Number(s[1]),name:s[2],artist:s[3],artLocal:false});}rows=a;if(typeof results!=="undefined")results.positionViewAtBeginning();}
+ function parseRows(text){var a=[],lines=text.split("\n");total=0;for(var i=0;i<lines.length;i++){var s=lines[i].split("\t");if(s[0]==="page"){offset=Number(s[1]);total=Number(s[2]);}else if(s.length>=4 && /^\d+$/.test(s[0]))a.push({id:s[0],duration:Number(s[1]),name:s[2],artist:s[3],albumId:s.length>=5?s[4]:"",artLocal:false});}rows=a;if(typeof results!=="undefined")results.positionViewAtBeginning();}
  // The current status already owns the raw LRC. Don't keep a second JS
  // object graph for a hidden lyrics page while the catalog or player is up.
  function syncLyrics(){
@@ -2635,7 +2645,7 @@ Rectangle {
     Rectangle {x:3;y:7;width:304;height:306;color:"#33000000";radius:4}
     Rectangle {width:304;height:304;color:"#50464f";Loader {anchors.centerIn:parent;width:50;height:50;sourceComponent:glyph;property string symbol:"music"}}
     // On long queues keep only the seven live delegates, not every passed jacket in Qt's image cache.
-    Image {objectName:"CloudQueueArt"+index;width:304;height:304;cache:coverFlow.count<=20;source:art(modelData.id);fillMode:Image.PreserveAspectCrop;asynchronous:true;sourceSize.width:256;sourceSize.height:256;onStatusChanged:if(status===Image.Error)queueArtRetry(modelData.id)}
+    Image {objectName:"CloudQueueArt"+index;width:304;height:304;cache:coverFlow.count<=20;source:art(app.coverKey(modelData));fillMode:Image.PreserveAspectCrop;asynchronous:true;sourceSize.width:256;sourceSize.height:256;onStatusChanged:if(status===Image.Error)queueArtRetry(app.coverKey(modelData))}
     Rectangle {y:304;width:304;height:14;color:index%3===0?"#b99066":index%3===1?"#9f687f":"#758f9d";Text {font.family:app.uiFont;anchors.centerIn:parent;width:286;text:modelData.name;color:"white";font.pixelSize:10;elide:Text.ElideRight;horizontalAlignment:Text.AlignHCenter}}
     MouseArea {objectName:"CloudFlowCard"+index;anchors.fill:parent;onClicked:{if(coverFlow.currentIndex===index)playFlow(index);else coverFlow.currentIndex=index;}}
    }

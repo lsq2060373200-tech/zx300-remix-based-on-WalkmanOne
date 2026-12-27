@@ -325,7 +325,14 @@ static int song_rows_from(cJSON *songs,int offset) {
         if(!d)d=cJSON_GetObjectItemCaseSensitive(s,"dt");
         printf("%s\t%d\t",sid,cJSON_IsNumber(d)?d->valueint:0);field(str(s,"name"));putchar('\t');
         cJSON *artists=cJSON_GetObjectItemCaseSensitive(s,"artists");if(!artists)artists=cJSON_GetObjectItemCaseSensitive(s,"ar");
-        field(str(cJSON_GetArrayItem(artists,0),"name"));putchar('\n');
+        field(str(cJSON_GetArrayItem(artists,0),"name"));putchar('\t');
+        cJSON *album=cJSON_GetObjectItemCaseSensitive(s,"al");
+        if(!cJSON_IsObject(album))album=cJSON_GetObjectItemCaseSensitive(s,"album");
+        cJSON *album_id=album?cJSON_GetObjectItemCaseSensitive(album,"id"):NULL;
+        char aid[24]="";
+        if(cJSON_IsNumber(album_id)&&album_id->valuedouble>0&&album_id->valuedouble<=999999999999999.0)
+            snprintf(aid,sizeof(aid),"%.0f",album_id->valuedouble);
+        field(aid);putchar('\n');
     }return 1;
 }
 static int song_rows(cJSON *songs) { return song_rows_from(songs,0); }

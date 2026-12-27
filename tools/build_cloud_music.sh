@@ -24,5 +24,5 @@ esac
     -I"$out/https-arm/include" -I"$out/cjson-1.7.19" \
     "$root/tools/pan/cloud_music.c" "$out/cjson-1.7.19/cJSON.c" "$@" \
     -L"$out/https-arm/lib" -lcurl -lmbedtls -lmbedx509 -lmbedcrypto \
-    -pthread -lm -o "$out/cloud-music"
+    -pthread -lm -Wno-error=unused-command-line-argument -o "$out/cloud-music"
 /opt/zx300-toolchain/bin/zx300-strip "$out/cloud-music"
