@@ -2776,6 +2776,7 @@ Rectangle {
   return (labels[b.status]||"批量缓存")+(b.running&&b.title&&(b.status==="saving"||b.status==="downloading"||b.status==="media")?" · "+b.title:"");
  }
  function batchCount(b){return (b.saved||0)+(b.skipped||0)+(b.failed||0);}
+ function batchRemaining(b){return Math.max(0,(b.total||0)-(b.saved||0)-(b.skipped||0));}
  function batchProgress(b){
   if(!b||!b.total)return 0;
   var done=(b.saved||0)+(b.skipped||0)+(b.failed||0),frac=0;
@@ -3218,7 +3219,13 @@ Rectangle {
    function change(x){var v=Math.round(Math.max(0,Math.min(1,(x-24)/408))*120);app.showVolume(v);app.action("volume","",{value:v});lastSend=Date.now();}
    onPressed:change(mouse.x);onPositionChanged:if(pressed&&Date.now()-lastSend>100)change(mouse.x);onReleased:change(mouse.x)
   }
-  Row {anchors.horizontalCenter:parent.horizontalCenter;y:72;width:306;height:86
+  Row {anchors.horizontalCenter:parent.horizontalCenter;y:72;width:408;height:86
+   Item {width:102;height:86
+    Rectangle {objectName:"CloudVolumeDownloadBarBg";x:13;y:16;width:76;height:5;radius:2.5;color:"#33ffffff"
+     Rectangle {objectName:"CloudVolumeDownloadBar";width:parent.width*app.batchProgress(app.cacheBatch);height:5;radius:2.5;color:app.accent}
+    }
+    Text {objectName:"CloudVolumeUndownloaded";font.family:app.uiFont;y:46;width:102;horizontalAlignment:Text.AlignHCenter;font.pixelSize:15;color:secondary;text:"未下载 "+app.batchRemaining(app.cacheBatch)}
+   }
    Item {width:102;height:86
     Loader {anchors.horizontalCenter:parent.horizontalCenter;y:0;width:36;height:36;sourceComponent:glyph;property string symbol:"wifi";property color ink:app.networkConnected?accent:secondary}
     Text {font.family:app.uiFont;y:46;width:102;horizontalAlignment:Text.AlignHCenter;font.pixelSize:15;color:secondary;text:app.networkConnected?"已连接":"离线"}
