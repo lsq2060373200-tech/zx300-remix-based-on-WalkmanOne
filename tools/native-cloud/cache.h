@@ -70,6 +70,16 @@ if(access(cover,R_OK)==0)snprintf(t->cover_path,sizeof(t->cover_path),"%s",cover
 cJSON_Delete(detail);
 }
 #endif
+static void cache_drop_song_cover(const cJSON*song,const char*id){
+ cJSON*a=song?cJSON_GetObjectItemCaseSensitive(song,"albumId"):NULL;
+ const char*album=cJSON_IsString(a)?a->valuestring:"";
+ if(!album||!*album||strlen(album)>18||strspn(album,"0123456789")!=strlen(album))return;
+ char shared[512],cover[512];
+ snprintf(shared,sizeof(shared),NCACHE "/f%s.jpg",album);
+ if(access(shared,R_OK)!=0)return;
+ snprintf(cover,sizeof(cover),NCACHE "/%s.jpg",id);
+ if(strcmp(cover,shared))unlink(cover);
+}
 /* Run in a worker. The source fd stays valid if playback unlinks its stream. */
 static bool cache_commit_unlocked(int source,const cJSON*song,unsigned bytes){
  const cJSON*v=cJSON_GetObjectItemCaseSensitive(song,"id");const char*id=cJSON_IsString(v)?v->valuestring:"";
@@ -133,6 +143,7 @@ static bool cache_commit_unlocked(int source,const cJSON*song,unsigned bytes){
 #else
  if(ok)ok=json&&cache_write(metapart,json)&&!rename(part,audio)&&cache_write(state,progress)&&!rename(metapart,meta);
 #endif
+ if(ok)cache_drop_song_cover(song,id);
  free(json);cJSON_Delete(j);unlink(part);unlink(metapart);return ok;
 }
 static bool cache_commit(int source,const cJSON*song,unsigned bytes){

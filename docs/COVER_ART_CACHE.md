@@ -34,4 +34,5 @@
 - 列表键由 `NativeCloud.qml` 的 `coverKey()` 根据页面和专辑 ID 生成；`flow`/队列也优先复用专辑键。无专辑 ID、或离线且专辑缩略图尚未缓存时回退旧 `s<歌曲 ID>`/数字键，本地音乐和已下载列表保留本地封面。
 - 播放页同专辑连续切歌：播放页/全屏/背景统一用 `f<专辑ID>` 键（480px），与列表 240px 的 `a<专辑ID>` 分开；SD 卡不区分大小写，故不使用会与 `a` 冲突的 `A`。同一个 `f` 文件只下载一次，同专辑切歌时 launcher 保留 `artState=ready` 且不递增 `artRevision`，QML 不换封面 URL、不重新解码；不再按歌曲 ID 复制完整封面。换专辑、没有专辑 ID 时回退歌曲 ID 的原有逻辑。
 - 下载写标签时，`cache_song_tags` 先找 `<歌曲ID>.jpg`；没有时按 `albumId` 回退 `f<专辑ID>.jpg`。因此选择下载的歌曲仍会把封面写入 MP3 的 APIC 或 FLAC 的 PICTURE，播放页使用共享 `f` 键不影响内嵌封面。
+- `f<专辑ID>.jpg` 已存在时，批量下载的 `media_offer_parts` 只补歌词，不再生成 `<歌曲ID>.jpg`；标签提交成功后 `cache_drop_song_cover` 删除仍残留的歌曲封面。开机清理继续按 `*.jpg` 删除 `/contents/.astrapod-zx300/cloud` 下除 `offline/` 外的全部封面，所以这次新增的歌曲封面也已包含在原有开机清理中。
 - 专辑列表键仍是 `a<专辑 ID>`，只请求 240y240；两套键都由本机服务 `art/` 路由校验。

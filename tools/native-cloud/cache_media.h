@@ -26,13 +26,13 @@ static bool media_current(const char *id){
     cJSON *song=native_song();
     return song&&!strcmp(id,nstr(song,"id"));
 }
-static bool media_offer(const char *id,unsigned owner){
+static bool media_offer_parts(const char *id,unsigned owner,unsigned allow){
     if(!native.active||native.clearing||!native_id(id))return false;
     for(unsigned i=0;i<media.count;i++)if(!strcmp(media.queue[i].id,id)){
         media.queue[i].owners|=owner;
         return true;
     }
-    unsigned missing=(media_cover(id)?0:MEDIA_ART)|(media_lyrics(id,NULL,0)?0:MEDIA_LRC);
+    unsigned missing=((media_cover(id)?0:MEDIA_ART)|(media_lyrics(id,NULL,0)?0:MEDIA_LRC))&allow;
     if(!missing)return false;
     /* Leave a slot for the single in-progress playlist entry. Under rapid
      * skipping discard only an unstarted, non-current opportunistic entry. */
@@ -46,6 +46,9 @@ static bool media_offer(const char *id,unsigned owner){
     snprintf(r->id,sizeof(r->id),"%s",id);
     r->missing=missing;r->owners=owner;
     return true;
+}
+static bool media_offer(const char *id,unsigned owner){
+    return media_offer_parts(id,owner,MEDIA_ART|MEDIA_LRC);
 }
 static void media_release_worker(void){
     if(media.pid)native_cancel_timeout(&media.pid,2);

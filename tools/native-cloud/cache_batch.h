@@ -147,9 +147,17 @@ static bool batch_publish(void){
 /* Cover and lyrics are part of the downloaded music, not a later playback
  * nicety. Fetch them while the audio is still a private stream, then publish
  * the embedded cover plus the same-basename LRC sidecar. */
+static bool batch_cover_shared(const cJSON *song){
+    const char *album=nstr(song,"albumId");
+    if(!album||!*album||strlen(album)>18||strspn(album,"0123456789")!=strlen(album))return false;
+    char path[512];snprintf(path,sizeof(path),NCACHE "/f%s.jpg",album);
+    return access(path,R_OK)==0;
+}
 static bool batch_prepare(void){
-    const char *id=nstr(cJSON_GetArrayItem(batch.page,batch.at),"id");
-    if(!media_offer(id,MEDIA_BATCH))return false;
+    cJSON *song=cJSON_GetArrayItem(batch.page,batch.at);
+    const char *id=nstr(song,"id");
+    unsigned parts=batch_cover_shared(song)?MEDIA_LRC:(MEDIA_ART|MEDIA_LRC);
+    if(!media_offer_parts(id,MEDIA_BATCH,parts))return false;
     batch.stage=CACHE_MEDIA;batch.pre_publish=true;batch.status="media";
     snprintf(batch.title,sizeof(batch.title),"%s",nstr(cJSON_GetArrayItem(batch.page,batch.at),"name"));
     return true;
@@ -158,7 +166,8 @@ static bool batch_prepare(void){
  * Tracks already saved by playback take the same path without redownloading. */
 static void batch_companions(void){
     cJSON *song=cJSON_GetArrayItem(batch.page,batch.at);
-    if(media_offer(nstr(song,"id"),MEDIA_BATCH)){
+    unsigned parts=batch_cover_shared(song)?MEDIA_LRC:(MEDIA_ART|MEDIA_LRC);
+    if(media_offer_parts(nstr(song,"id"),MEDIA_BATCH,parts)){
         batch.stage=CACHE_MEDIA;batch.status="media";
         snprintf(batch.title,sizeof(batch.title),"%s",nstr(song,"name"));
     }else batch.at++;
