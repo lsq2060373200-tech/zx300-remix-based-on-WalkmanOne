@@ -864,6 +864,7 @@ static void native_prefetch_tick(void){
  native.prefetch_failed=!native_start_stream(&native.prefetch,native.prefetch_path,sizeof(native.prefetch_path),id,"prefetch");
 }
 
+#ifdef ZX300_MUSIC_PLUS
 static bool native_select_output(const char *arg){
   if(strcmp(arg,"bluetooth")&&strcmp(arg,"wired")&&strcmp(arg,"balanced"))return false;
   if(native.jobs[0].pid||native.clearing||(native.output_resume&&!native.reconnect_deadline))return false;
@@ -876,6 +877,7 @@ static bool native_select_output(const char *arg){
   for(int i=1;i<5;i++)native_cancel(&native.jobs[i].pid);
   bool started=native_job_start(0,"audio-output","audio",arg,true);if(!started){native.output_resume=false;native.paused=true;native.decoder_error=true;}return started;
 }
+#endif
 
 static bool native_player_value(cJSON *request,bool seek){
  cJSON *item=cJSON_GetObjectItemCaseSensitive(request,"value");

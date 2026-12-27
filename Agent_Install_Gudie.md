@@ -118,7 +118,7 @@ bridge 库和协议 helper 需要目标设备的 Sony 库、头文件和 ARM C++
 - `libzx300_player_bridge.so`：来自 `tools/player-bridge/zx300_player_bridge.cpp`，在 `HgrmMediaPlayerApp` 内加载；当前 60,260 字节、SHA-256 `7ac72a34...`。蓝牙音量通过运行时 dlopen BtTransmitterService 走 AVRCP 步进，避免在预加载阶段把 Sony 库列为 NEEDED。
 - `cloud-player`：来自 `tools/player-bridge/bridge_player.cpp`，安装为 `network/cloud-player`，是 bridge 协议 helper（451,944 字节，SHA-256 `8ecccd1a...`；读取 ALSA 输出设备，有线写 ALSA master、蓝牙转发 AVRCP 步进；无 C PCM 回退）。
 - 探针使用仓库资产 `resources/remix-qml-probe/libremix_qml_probe.so`（当前 SHA-256 `77f124...`），不要现场加载旧未 strip 构建。
-- 当前参考 launcher 使用 C-only 构建（SHA-256 `92df0a4c...`，2,037,880 字节）；`sony-cloud-body.js` 由当前 QML 生成（491,273 字节，SHA-256 `0443df13...`；已移除输出选择 UI）。构建命令中的 `ZX300_RUST_LITE=0` 不要省略。`cloud-music`（Rust-lite）为 1,204,580 字节、SHA-256 `6c6420b8...`。WebDAV `zxdav` 为 135,768 字节、SHA-256 `70615b70...`；`zxwifi-save` 为 33,896 字节、SHA-256 `27a9c7a57...`；`wifi-watch.sh` 为 4,749 字节、SHA-256 `cb67a66b9...`；`sony-cloud-entry.sh` 为 2,802 字节、SHA-256 `2a8436be7...`；`remix-boot.sh` 为 2,588 字节、SHA-256 `da45ca4a...`。
+- 当前参考 launcher 使用 C-only 构建（SHA-256 `ac584db6...`，2,034,256 字节）；`sony-cloud-body.js` 由当前 QML 生成（487,720 字节，SHA-256 `2dae26f4...`；已移除输出选择 UI 与隐藏耳机扫描页）。构建命令中的 `ZX300_RUST_LITE=0` 不要省略。`cloud-music`（Rust-lite）为 1,204,580 字节、SHA-256 `6c6420b8...`。WebDAV `zxdav` 为 135,768 字节、SHA-256 `70615b70...`；`zxwifi-save` 为 33,896 字节、SHA-256 `27a9c7a57...`；`wifi-watch.sh` 为 4,749 字节、SHA-256 `cb67a66b9...`；`sony-cloud-entry.sh` 为 2,802 字节、SHA-256 `2a8436be7...`；`remix-boot.sh` 为 2,588 字节、SHA-256 `da45ca4a...`。
 - `cloud-player.pcm`、C PCM 播放器与本地 DSEE `r20-worker` 源码已移除；不要重新构建它们。
 
 ### 5. 安装当前 overlay

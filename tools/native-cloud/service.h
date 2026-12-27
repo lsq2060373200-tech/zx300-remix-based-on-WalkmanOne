@@ -320,8 +320,7 @@ static bool native_action(cJSON*j){
  if(!strcmp(cmd,"close")){native_close();return true;}
   if(!strcmp(cmd,"batch-hide")){if(batch.running)return false;batch.status=NULL;return true;}
  if(!strcmp(cmd,"batch-stop")){batch_stop();return true;}
- if(batch.running&&(!strcmp(cmd,"logout")||!strcmp(cmd,"quality")||!strcmp(cmd,"audio-output")))return false;
- if(!strcmp(cmd,"audio-output"))return native_select_output(arg);
+ if(batch.running&&(!strcmp(cmd,"logout")||!strcmp(cmd,"quality")))return false;
  if(!strcmp(cmd,"sony-db-update")){
   if(batch.running||native.clearing||native.jobs[0].pid)return false;
   return cJSON_IsTrue(cJSON_GetObjectItem(j,"confirm"))&&native_sony_db_update();
@@ -378,7 +377,7 @@ static bool native_action(cJSON*j){
  if(!strcmp(cmd,"clear-cache")){if(!cJSON_IsTrue(cJSON_GetObjectItem(j,"confirm")))return false;return native_cache_job(true,0,NULL);}
  if(native.clearing)return false;
  if(!strcmp(cmd,"thumbnail"))return !batch.running&&native_thumbnail(arg);
- if(!strcmp(cmd,"cancel")){if(!strcmp(native.jobs[0].kind,"audio-output")||!strcmp(native.jobs[0].kind,"delete-cache"))return false;native_cancel(&native.jobs[0].pid);return true;}
+ if(!strcmp(cmd,"cancel")){if(!strcmp(native.jobs[0].kind,"delete-cache"))return false;native_cancel(&native.jobs[0].pid);return true;}
  if(!strcmp(cmd,"art")){
   if(strcmp(arg,nstr(native_song(),"id"))||!native_id(arg))return false;
   bool bad=cJSON_IsTrue(cJSON_GetObjectItemCaseSensitive(j,"bad"));

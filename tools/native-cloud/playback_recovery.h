@@ -10,7 +10,7 @@ static void native_stop_audio(void){
  native.buffering=false;native.waiting=false;native.paused=false;native.received=native.total=0;native.stream_failed=false;
  if(native.offline)native.stream_path[0]=0;else native_remove_stream(native.stream_path);native.offline=false;
 }
-static void native_suspend_output(void){
+static void __attribute__((unused)) native_suspend_output(void){
  native.output_resume=native.active&&native_song()&&native_playback_pending();
  native.download_recovering=false;native.download_retry_at=native.download_deadline=0;native.download_attempt=0;
  native.transport_lost=false;native.reconnect_deadline=native.reconnect_after=0;native.reconnect_attempt=0;

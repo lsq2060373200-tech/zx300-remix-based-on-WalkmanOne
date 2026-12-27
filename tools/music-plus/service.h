@@ -4,6 +4,7 @@
  */
 #include "cJSON.h"
 #include "qrcodegen.h"
+#define ZX300_MUSIC_PLUS 1
 #ifndef NROOT
 #define NROOT "/tmp/zx300-music-plus"
 #endif

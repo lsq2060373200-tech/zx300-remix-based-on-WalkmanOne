@@ -95,8 +95,6 @@ static void check_forget_phone(void){
 static void check_bluetooth_gate(void){
  int bfd=open(BALANCED_MODE,O_WRONLY|O_CREAT|O_TRUNC,0600);assert(bfd>=0);close(bfd);
  assert(native_balanced()&&!strcmp(native_output(),"balanced"));assert(strstr(native_volume_path(),"balanced-volume"));
- bool active=native.active;native.active=false;
- cJSON*j=cJSON_Parse("{\"command\":\"audio-output\",\"arg\":\"unknown\"}");assert(!native_action(j));cJSON_Delete(j);native.active=active;
  int fd=open(AUDIO_HOLD,O_WRONLY|O_CREAT|O_TRUNC,0600);assert(fd>=0);close(fd);
  assert(native_bluetooth()&&!native_balanced()&&!strcmp(native_output(),"sony-bluetooth"));
  cJSON*s=native_state();assert(!strcmp(nstr(s,"audioOutput"),"sony-bluetooth"));assert(cJSON_IsFalse(cJSON_GetObjectItem(s,"autoConnect")));cJSON_Delete(s);
@@ -117,8 +115,7 @@ static void check_output_resume(void){
  assert(!native_action(invalid)&&native.volume==old_volume);cJSON_Delete(invalid);
  invalid=cJSON_Parse("{\"command\":\"volume\",\"value\":119.9}");
  assert(!native_action(invalid)&&native.volume==old_volume);cJSON_Delete(invalid);
- cJSON *request=cJSON_Parse("{\"command\":\"audio-output\",\"arg\":\"bluetooth\"}");
- assert(native_action(request));cJSON_Delete(request);assert(native.waiting&&!native.output_resume&&!native.jobs[0].pid&&native.elapsed==65432);native.message[0]=0;
+ assert(native.waiting&&!native.output_resume&&!native.jobs[0].pid&&native.elapsed==65432);native.message[0]=0;
  strcpy(native.stream_path,NCACHE "/stream-123-test.mp3");native.received=4096;native.total=8192;
  native_suspend_output();assert(native.output_resume&&!native.waiting&&native.start_seek==65432&&native.elapsed==65432);
  assert(native.queue==queue&&!strcmp(native.stream_path,NCACHE "/stream-123-test.mp3")&&native.received==4096);
