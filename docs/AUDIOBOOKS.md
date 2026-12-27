@@ -1,6 +1,6 @@
 # 有声读物（Audiobooks）与逐曲续播
 
-> 可选功能，**不在 core 或当前 B 路线 overlay 表内**。本文记录在参考机 **NW-ZX300A / Walkman One 01.10 / 当前 Remix B 路线** 上已验证的安装方式。  
+> 当前参考配置的可选附加功能；AI 部署默认通过 `tools/install_optional_features.py` 安装，但仍**不打包进 core 或当前 B 路线 overlay 表**。本文记录在参考机 **NW-ZX300A / Walkman One 01.10 / 当前 Remix B 路线** 上已验证的安装方式。  
 > 参考机的 Sony app、系统库和 Walkman One `.mod` 文件已经过改机；不要直接套用原厂机或其他固件。上游项目针对原厂 NW-ZX300 2.02，**不要直接刷它的 `NW_WM_FW.UPG`**。
 
 ## 这是什么
@@ -19,6 +19,24 @@
 - `COL=2` 时有声读物页面内分类图标为红色；顶部入口保持白色；QML 实际读取到 `iconColorLoaded=true`、`iconColor=#ff6757`。
 - 两首测试音频分别保存到 132 秒和 23 秒；重新播放第一首时确认从 132 秒续播（`confirmed, now at 132000 ms`）。
 - 测试音频已删除，测试位置文件已清空；模块重新启动后为 `0 stored positions`。
+
+## 自动安装（AI 默认）
+
+当前参考配置用统一安装器写入，默认同时安装有声读物逐曲续播和主界面电量百分比：
+
+```sh
+python3 tools/install_optional_features.py --check --serial <serial>
+python3 tools/install_optional_features.py --apply --serial <serial>
+# 正常重启后
+python3 tools/install_optional_features.py --check --serial <serial>
+```
+
+- 要求：NW-ZX300A、Walkman One 3.02、root ADB，已完成当前 overlay。当前 `sony-cloud-body.js` 必须含 `openAudiobooks`/`learningIconClicked` 入口，且 `hgrm-bridge-launch.sh` 保留 `QML_XHR_ALLOW_FILE_READ=1`；脚本只检查并提示，不会自动重建这两个 overlay 文件。
+- 安装器先在主机备份 app 三副本、`libInitialObject`、四个 capability、全部 en_US/zh_CN qm、`libScreenshotShared`/已有 origin、续播库和当前 QML/启动脚本，再只写回变化的文件。`--no-battery` 跳过电量补丁；`--no-resume` 只启用模式、不装逐曲续播库。
+- 支持库存 app 的 f515… 与 40863… 两个 Walkman One 3.02 变体，以及已经打过其中一项的已知状态；未知 app 会停止，不猜测偏移。原厂 2.02 或其它固件不适用。
+- 仓库只分发 GPL-3.0 的 loader/module 二进制和对应源码（`resources/audiobook-resume`、`third_party/zx300-audiobooks`）；`libScreenshotOrigin.so` 由目标机自己的 `libScreenshotShared.so` 仅改内部库名派生，所有 Sony app/qm 都从目标机读取，仓库不含它们。
+- 若 `--check` 返回 incomplete，先补当前 overlay 或按本文手工步骤处理；失败时保留备份目录，不要反复刷写。
+- 主 app 与 `.mod/HgrmMediaPlayerApp_n` 必须存在；`HgrmMediaPlayerApp_vendor` 缺失时安装器会打印 `SKIPPED_OPTIONAL` 并跳过。
 
 ## 安装前备份
 
@@ -51,12 +69,12 @@
 | `0x7e3f1` | `20` | `30` | feature table 中 Language Study 可用 |
 | `0x1de9c4` | `80 b5 6f 46` | `01 20 70 47` | `isAvailableLangStudy` 返回 1 |
 
-参考机库存 app 的 SHA-256 为 `f515f75e48e84460c18707e5408c6c09c26a77a13deccdee23e220dc81f49124`；安装电量或有声读物补丁后 app 哈希会变化，后续再次打补丁必须以当前已匹配的补丁版为基线。
+参考机库存 app 的 SHA-256 为 `f515f75e48e84460c18707e5408c6c09c26a77a13deccdee23e220dc81f49124`；Walkman One 提取包中另一 vendor 变体为 `40863ae94dc956f6c078005efdf4853a274ab5d219686a67d0acbf890a5b8b76`，两者都由上述安装器支持。安装电量或有声读物补丁后 app 哈希会变化，后续再次打补丁必须以当前已匹配的补丁版为基线。
 
 ### 库与能力文件
 
 - `/system/vendor/sony/lib/libInitialObject.so`：`0x60f0` 的 `00` 改为 `01`。
-- 以下四个文件在 `</path>` 前加入 `<learning>\LEARNING\</learning>`：
+- `/system/vendor/sony/etc/` 下以下四个文件在 `</path>` 前加入 `<learning>\LEARNING\</learning>`：
   - `default-capability_w_internal.xml`
   - `default-capability_w_external0.xml`
   - `default-capability_j_internal.xml`
@@ -162,6 +180,6 @@ python tools/build_sony_cloud_script.py --output <out>/sony-cloud-body.js
 ## 限制
 
 - 本页和当前实现只在参考机 Walkman One/3.02 上验证；不保证原厂 2.02、其他机型、其他 Walkman One 版本或缺少匹配 Sony 库的设备。
-- 当前功能未打包进 core；`HgrmMediaPlayerApp` 三处副本、qms 和 resume 库均需按本页单独备份和安装。
+- 当前功能未打包进 core，仍由 `tools/install_optional_features.py` 作为当前参考配置的附加项安装；`HgrmMediaPlayerApp` 三处副本、qms 和 resume 库必须备份后再写。
 - 上游 resume 模块为 GPL-3.0；若二次分发其二进制或源码，请保留上游许可证和来源说明。
 - 当前参考 QML bundle 不再包含蓝牙 PAN。

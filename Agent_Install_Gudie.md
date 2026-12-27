@@ -10,9 +10,9 @@
 
 - 设备：NW-ZX300A，Walkman One 01.10（`/proc/cmdline` 中模型 ID `0x21000008`），root ADB。
 - 基线：当前 B 路线 Remix，至少有 `/init.remix.rc`、库存 `libqeglfs.so`、`/system/vendor/rockbox-zx300` 基础文件、`libremix_qml_probe.so` 和 Remix 启动脚本。bridge 库/包装器可以尚不存在，本指南会安装它们。
-- 当前参考配置安装 **AstraPod**；WiFi 模块属于单独的设备组件，见 [当前配置安装资料](docs/CURRENT_INSTALL.md)。
+- 当前参考配置**不使用 AstraPod**；WiFi 模块属于单独的设备组件，见 [当前配置安装资料](docs/CURRENT_INSTALL.md)。
 - C PCM 播放器、`cloud-player.pcm` 与 R25.7 本地 DSEE 源码已移除；当前播放主路径只有 bridge。
-- 只适用于本指南列出的文件；不修改 boot 镜像、`/init.rc`、`libqeglfs.so`、WiFi 模块或 Sony 私有库。需要切换 Wampy-free boot、qeglfs 或清掉 Wampy payload 时，应改走源码首装 + `finalize`。
+- 只适用于本指南列出的文件与可选安装器固定清单；不修改 boot 镜像、`/init.rc`、`libqeglfs.so`、WiFi 模块或 Sony 私有库。需要切换 Wampy-free boot、qeglfs 或清掉 Wampy payload 时，应改走源码首装 + `finalize`。
 
 ## 复制给 AI
 
@@ -20,13 +20,13 @@
 >
 > 先只读核对：设备必须是 NW-ZX300A、Walkman One 01.10（模型 ID `0x21000008`）、root ADB；启动必须已是 Remix init（`/init.rc` import `init.remix.rc`，无 `/init.wampy.rc`），且 `libqeglfs.so` 为库存库。存在未完成的安装/更新事务或基线不符就停下并报告；不要刷 Wampy、不要调用 `first_install.py prepare/install/finalize`、不要清空旧事务。
 >
-> 按本指南构建当前 overlay 产物：launcher、cloud-music、sony-cloud-body.js、sony-db-scan、bridge 库、bridge 协议 helper（安装为 `network/cloud-player`）及当前脚本/探针。bridge 只能链接目标设备自己的 Sony 库。C PCM 播放器已移除；不要安装旧 `cloud-player.pcm`。
+> 按本指南第 4、5 节构建并安装**完整 overlay 表**：launcher、cloud-music、sony-cloud-body.js、sony-db-scan、bridge 库、bridge 协议 helper（`network/cloud-player`）、zxdav（含 wifi-watch/zxwifi-save/key）、wifictl.sh、sony-cloud-entry.sh、sony-handoff.sh、remix-boot.sh 及探针；不要只装 launcher/cloud-music/QML。bridge 只能链接目标设备自己的 Sony 库。C PCM 播放器已移除；不要安装旧 `cloud-player.pcm`。
 >
-> 若用户明确要求安装主界面电量百分比，再按本指南“可选：主界面电量百分比”和 `docs/STOCK_BATTERY.md` 操作；不要默认改动 Sony app。
+> 当前参考配置还包含主界面电量百分比和有声读物与逐曲续播两个 Sony app 可选补丁。overlay 写完后先运行 `python3 tools/install_optional_features.py --check --serial <serial>`；未全部就绪时，在取得用户授权后运行 `--apply`（默认同时装电量和有声读物；用户只拒绝电量可加 `--no-battery`）。脚本会从目标设备读取并备份 app 三副本、libInitialObject、四个 capability、全部 en_US/zh_CN qm 与续播库，再只写回变化的文件；不要直接刷上游 2.02 UPG。若用户明确拒绝可选 Sony app 补丁，才跳过并在报告中标明未安装。
 >
-> 写入前备份所有将被替换的文件并记录 SHA-256，取得我的明确授权。只按本指南表格和 `AGENTS.md` 更新文件；`HgrmMediaPlayerApp.appcfg` 只把 `command` 改为指向 `hgrm-bridge-launch.sh`，不得破坏原文件其他字段。写入后正常重启并验证 Wampy-free 启动、探针/bridge、开机动画自然停止、PlayerService/音效路径和 WiFi（如已安装）。禁止把账号、Cookie、配对密钥、个人音乐、设备备份、`wpa.conf` 或日志复制到仓库。
+> 写入前备份所有将被替换的文件并记录 SHA-256，取得我的明确授权。只按本指南表格、上述可选安装脚本的固定清单和 `AGENTS.md` 更新文件；`HgrmMediaPlayerApp.appcfg` 只把 `command` 改为指向 `hgrm-bridge-launch.sh`，不得破坏原文件其他字段。写入后正常重启并验证 Wampy-free 启动、探针/bridge、开机动画自然停止、PlayerService/音效路径和 WiFi（如已安装）。禁止把账号、Cookie、配对密钥、个人音乐、设备备份、`wpa.conf` 或日志复制到仓库。
 >
-> 最后报告源码提交号、各文件 SHA-256、备份位置、安装与验收结果、仍未验证的项目。需要实体操作、缺少工具链/设备库或遇到不兼容时再联系我。
+> 最后报告源码提交号、各文件 SHA-256、备份位置、完整 overlay 与可选补丁的安装/验收结果、仍未验证的项目。需要实体操作、缺少工具链/设备库或遇到不兼容时再联系我。
 
 ## 当前配置的主要功能
 
@@ -96,6 +96,8 @@ adb shell 'ls -la /data/zx300-remix-first 2>/dev/null'
 
 缺少的旧文件也要记录；C PCM 播放器与 R25.7 本地 DSEE 回退已移除，不需要备份、构建或安装。写入前取得用户明确授权；只用目标设备自己的 Sony 库/头文件，禁止使用其他设备或未知来源的库。
 
+可选补丁安装器会在写入前自动备份 app 三副本、libInitialObject、四个 capability、全部 en_US/zh_CN qm、libScreenshotShared/Origin、续播库以及当前 QML/启动脚本，并在备份目录写 `manifest.json`；如改为手工操作，也必须按 [有声读物与逐曲续播](docs/AUDIOBOOKS.md) 和 [库存状态栏电量补丁](docs/STOCK_BATTERY.md) 的清单备份。
+
 ### 4. 构建
 
 以仓库根目录为工作区，使用新的输出目录。先构建基础部件：
@@ -151,9 +153,27 @@ bridge 库和协议 helper 需要目标设备的 Sony 库、头文件和 ARM C++
 - 若设备还没有 bridge 所需的 Sony 私有库或设备库不匹配，停止并报告；不要从其他设备借用。
 - 近期网易云功能（直接源、歌曲/专辑搜索、DSD 扫描、本地 DSD 标签、本地音乐在线歌词）由同一次构建的 `sony-cloud-body.js`、`cloud-music`、`launcher` 和 bridge/配套代码提供；按本节成组覆盖即可，没有单独的安装器。本地歌词依赖同一批 QML、launcher 和 `cloud-music`，只替换其中一件时会缺少 `lyricPending` 状态或本地歌词任务。播放模式切换（顺序/循环/随机）同样要求同一次构建的 `sony-cloud-body.js` 与 `launcher` 配套安装；顶栏半透明磨砂悬浮栏与音量面板、底部四图标布局、实时流媒体封面/背景（本地与实时流媒体用同一封面 GPU 纹理取色）在 QML 中，进入自动连接、退出与息屏空闲自动断网、休眠后 WiFi 数据路径自愈逻辑在 `launcher` 和 `wifictl.sh` 中，页面加载取消在 QML 中，播放时 probe 补报状态，需要分别使用同一次构建的文件。文件 WebDAV 还依赖 `sony-cloud-entry.sh` 中的启动块与 `/data/zx-dav2`。开机清理网易云封面/歌词/数字元数据/孤儿临时图缓存（保留 `cloud/offline` 离线索引）由 `remix-boot.sh` 完成，需要和当前安装脚本一起更新。
 
-### 可选：主界面电量百分比
+### 附加：当前参考配置的 Sony 补丁（AI 默认）
 
-当前参考机已安装，但该补丁**不在 core 或上面的 overlay 表内**，也不使用 Patchman：
+当前参考机的两个 Sony app 补丁由仓库内 [install_optional_features.py](tools/install_optional_features.py) 统一安装。它从目标机读取 Sony 文件（仓库不包含 Sony app/qm/origin），先备份到主机目录，再只写回变化的文件；默认同时包含主界面电量百分比与有声读物/逐曲续播。写入前仍须取得用户授权，重启后用 `--check` 验收。
+
+```sh
+python3 tools/install_optional_features.py --check --serial <serial>
+python3 tools/install_optional_features.py --apply --serial <serial>
+# 重启后
+python3 tools/install_optional_features.py --check --serial <serial>
+```
+
+- 支持参考库存 app 的 f515 与 40863 两个 Walkman One 3.02 变体，以及已打电量/有声读物的已知中间状态；遇到未知 app 会停止，不会猜测偏移。
+- `--no-battery` 只跳过电量补丁；`--no-resume` 只启用有声读物而不装逐曲续播库。默认两者都装。
+- 安装器使用 `resources/audiobook-resume` 的 GPL-3.0 loader/module（源码在 `third_party/zx300-audiobooks`），并从目标机自己的 `libScreenshotShared.so` 派生 `libScreenshotOrigin.so`；不随仓库分发 Sony 文件。
+- 安装器会检查当前 `sony-cloud-body.js` 是否含有声读物入口及 `QML_XHR_ALLOW_FILE_READ=1`。缺少时先按第 4、5 节更新当前 overlay；不能只装 app 补丁后声称当前参考配置完整。
+- 失败时保留主机备份目录；按备份恢复，不要反复重刷。
+- 主 app 与 `/system/etc/.mod/HgrmMediaPlayerApp_n` 必须存在；仅作为备份副本的 `HgrmMediaPlayerApp_vendor` 若缺失会打印 `SKIPPED_OPTIONAL` 并跳过，不会因此阻止功能安装。
+
+### 附加：主界面电量百分比（当前参考配置，AI 默认）
+
+当前参考机已安装；该补丁不打包进 core 或上面的 overlay 表，而由上面的可选安装器写入（不使用 Patchman）：
 
 - 源文件与步骤见 [库存状态栏电量补丁](docs/STOCK_BATTERY.md)；它保留原版电池图，只在左侧显示纯白 `NN%`。
 - 需要目标设备自己的已校验库存 `HgrmMediaPlayerApp`（SHA-256 `f515f75e...49124`）生成补丁版；没有库存 app 或不能确认来源时不要打补丁，不要用其他设备的 app 代替。
@@ -163,9 +183,9 @@ bridge 库和协议 helper 需要目标设备的 Sony 库、头文件和 ARM C++
   - `/system/etc/.mod/HgrmMediaPlayerApp_n`
 - 应用补丁后保持 `hgrm-bridge-launch.sh` 中的 `QML_XHR_ALLOW_FILE_READ=1`，重启后核对电量文字与 bridge 状态。`_np` 变体当前不参与参考配置。
 
-### 可选：有声读物与逐曲续播
+### 附加：有声读物与逐曲续播（当前参考配置，AI 默认）
 
-- 当前参考机已安装并在设备侧验证；见 [有声读物与逐曲续播](docs/AUDIOBOOKS.md)。该功能**不在 core 或上面的 overlay 表内**。
+- 当前参考机已安装并在设备侧验证；见 [有声读物与逐曲续播](docs/AUDIOBOOKS.md)。该功能不打包进 core 或上面的 overlay 表，由上面的可选安装器写入。
 - 它会启用隐藏的 Language Study，顶部增加有声读物入口，并把顶部四个图标排为 `DAC → BT 接收器 → 有声读物 → 网易云`；逐曲续播仅作用于 Language Study 播放器，不影响普通音乐。
 - 不要直接刷上游项目的 UPG；上游针对原厂 2.02 并会校验整文件哈希。备份、3.02 字节、qm、resume 库和回退步骤见文档。
 - 有声读物页内的分类图标颜色跟随 Walkman One 的 `COL`（`/contents/CFW/settings.txt`）；当前 `COL=2` 对应 `#FF6757`。顶部入口图标保持默认白色。修改后重启，并保留 `QML_XHR_ALLOW_FILE_READ=1`。
@@ -183,7 +203,8 @@ bridge 库和协议 helper 需要目标设备的 Sony 库、头文件和 ARM C++
 - 播放没有同名 `.lrc` 的本地曲目，确认歌词页先显示“正在在线获取歌词…”，随后出现同步歌词且同目录生成 `.lrc`；已有 `.lrc` 不得被覆盖。
 - 如安装状态栏电量补丁，确认原版电池图仍在、左侧 `NN%` 与 `capacity` 一致，三处 `HgrmMediaPlayerApp` 副本为相同补丁文件。
 - WiFi 已部署时检查扫描/连接；未部署时不得把缺少 Cinder 模块误报为 Remix 故障。
-- 完成后再报告 `source_commit`、各文件 SHA-256、备份路径、修改文件、验证结果和未验证项目。
+- 重启后运行 `python3 tools/install_optional_features.py --check --serial <serial>`；应输出 `RESULT=ADDONS_READY`、`QML_ENTRY=READY`、`QML_XHR_ALLOW_FILE_READ=READY`。若输出 incomplete，先补齐对应 overlay/补丁，不要把缺少的可选功能报告为已安装。
+- 完成后再报告 `source_commit`、各文件 SHA-256、备份路径、修改文件、完整 overlay/可选补丁状态、验证结果和未验证项目。
 
 ## 限制与恢复
 

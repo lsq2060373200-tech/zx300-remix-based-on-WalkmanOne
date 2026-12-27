@@ -1,7 +1,10 @@
 # Stock UI battery percentage
 
 This page describes the battery-only UI patch. It does not use Patchman's
-topbar, external QML files, or any other Patchman feature.
+topbar, external QML files, or any other Patchman feature. The normal AI
+route installs this together with Audiobooks through
+`tools/install_optional_features.py`; the manual script below remains the
+battery-only fallback.
 
 ## What changes
 
@@ -19,13 +22,31 @@ topbar, external QML files, or any other Patchman feature.
 The value is Sony's reported capacity. It is not computed from voltage and is
 not smoothed.
 
+## Install through the optional-features installer
+
+The current reference deployment runs this after the main overlay, with the
+normal backup and user authorization:
+
+```text
+python3 tools/install_optional_features.py --check --serial <serial>
+python3 tools/install_optional_features.py --apply --serial <serial>
+```
+
+`--apply` adds both this battery patch and Audiobooks; pass `--no-battery` to
+skip this one. It backs up the three app copies and reports after a normal
+reboot. The shared installer accepts both Walkman One 3.02 app variants
+(f515... and 40863...). It also derives `libScreenshotOrigin.so` and installs
+the Audiobooks libraries only from the target device's own stock files; no
+Sony binary is downloaded or committed.
+
 ## Build
 
 ```text
 python tools/apply_stock_battery_patch.py <stock-player> <output-player>
 ```
 
-The input must be the stock `HgrmMediaPlayerApp` with SHA-256:
+For the manual battery-only script, the input must be the stock
+`HgrmMediaPlayerApp` with SHA-256:
 
 ```text
 f515f75e48e84460c18707e5408c6c09c26a77a13deccdee23e220dc81f49124

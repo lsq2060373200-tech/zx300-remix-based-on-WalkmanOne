@@ -4,6 +4,13 @@ from pathlib import Path
 import re,subprocess,sys,json,hashlib
 root=Path(__file__).resolve().parents[1]
 paths=subprocess.check_output(['git','ls-files','-z'],cwd=root).decode().split('\0')
+# Public, reproducible binaries are allowed only when their source and license
+# are in the repository.  Keep the exact digests pinned so silent changes fail.
+PUBLIC_BINARIES={
+ 'resources/remix-qml-probe/libremix_qml_probe.so': '77f124c509bd32927cfec5330eebfaac03357b8b7361a1ce7031bc61d48bd538',
+ 'resources/audiobook-resume/libScreenshotShared.so': '36a180482c83c69eac169129fc0105bc1644966919fcb27a7d8bf6b1d846ae94',
+ 'resources/audiobook-resume/libaudiobookresume.so': '8293d16e7c9d9041997e973d0b18f1905a46c3c1598adc934c469f418f6183fa',
+}
 bad=[]
 patterns=[rb'/Users/[^/\s]+/',rb'/var/folders/',rb'-----BEGIN (?:RSA |EC |OPENSSH )?PRIVATE KEY-----',rb'gh[pousr]_[A-Za-z0-9]{30,}',rb'github_pat_[A-Za-z0-9_]{30,}',rb'(?:MUSIC_U|__csrf)\s*[=:]\s*[\x22\x27]?[A-Za-z0-9%_-]{40,}']
 for name in filter(None,paths):
@@ -12,7 +19,10 @@ for name in filter(None,paths):
  if Path(name).parts[0] in {'sources','build','evidence','firmware','backups','dist'}:bad.append((name,'private/generated tree'))
  data=p.read_bytes()
  if len(data)>25*1024*1024:bad.append((name,'unexpected large file'))
- if data.startswith((b'\x7fELF',b'PK\x03\x04')):bad.append((name,'binary/archive in source release'))
+ if data.startswith((b'\x7fELF',b'PK\x03\x04')):
+  if name in PUBLIC_BINARIES:
+   if hashlib.sha256(data).hexdigest()!=PUBLIC_BINARIES[name]:bad.append((name,'public binary digest mismatch'))
+  else:bad.append((name,'binary/archive in source release'))
  for pat in ([] if name == 'scripts/audit_public.py' else patterns):
   if re.search(pat,data):bad.append((name,'potential private material; inspect locally'))
 lock=json.loads((root/'upstream.lock.json').read_text())['astrapod']
