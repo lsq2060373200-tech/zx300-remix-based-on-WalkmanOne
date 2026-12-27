@@ -521,14 +521,14 @@ Rectangle {
  property string playerArtAlbum:""
  property string playerArtKey:""
  property string playerArtURL:""
- readonly property string miniAlbumKey:(song&&!song.localPath&&song.albumId&&/^\d+$/.test(String(song.albumId))&&String(song.albumId)!=="0")?"a"+String(song.albumId):""
+ readonly property string miniAlbumKey:(song&&!song.localPath&&!(player.offline||player.offlineOnly)&&song.albumId&&/^\d+$/.test(String(song.albumId))&&String(song.albumId)!=="0")?"a"+String(song.albumId):""
  readonly property string miniArtKey:miniAlbumKey&&thumbnailVersion(miniAlbumKey)?miniAlbumKey:playerArtKey
  function syncPlayerArt(){
   var id=song&&song.id?String(song.id):"";
   if(!id){playerArtAlbum="";playerArtKey="";playerArtURL="";return;}
   var aid=song.albumId===undefined||song.albumId===null?"":String(song.albumId);
   var local=song.localPath?String(song.localPath):"";
-  var key=!local&&aid&&aid!=="0"&&/^\d+$/.test(aid)?"f"+aid:id;
+  var key=!local&&!(player.offline||player.offlineOnly)&&aid&&aid!=="0"&&/^\d+$/.test(aid)?"f"+aid:id;
   if(playerArtURL&&key===playerArtKey&&((aid&&aid!=="0")||id===String(song.id)))return;
   playerArtAlbum=aid;playerArtKey=key;playerArtURL="";
  }
@@ -829,9 +829,9 @@ Rectangle {
   fmReset();
   if(restoreMode&&previous&&previous!==String(sessionData.playMode||"sequence"))action("play-mode",previous);
   if(queue&&queue.length){
-   action("play","",{queue:queue,index:Math.max(0,Math.min(queue.length-1,index)),offline:offline});
+   action("queue-restore","",{queue:queue,index:Math.max(0,Math.min(queue.length-1,index)),offline:offline});
    if(page!=="player")go("player","正在播放");
-  }
+  }else if(restoreQueue)action("stop");
  }
  function fmNext(){
   if(!fmMode){action("next");return;}
@@ -2844,10 +2844,10 @@ Rectangle {
     }
    }
    Row {y:174;spacing:10;anchors.horizontalCenter:parent.horizontalCenter
-    Repeater {model:app.fmMode?[{label:"歌词",symbol:"lyrics"}]:[{label:"歌词",symbol:"lyrics"},{label:"封面浏览",symbol:"coverflow"},{label:"音效",symbol:"effects"},{label:"播放队列",symbol:"queue"}]
-     Rectangle {width:72;height:48;radius:24;color:smallHit.pressed?"#30ffffff":"#0dffffff";Accessible.role:Accessible.Button;Accessible.name:modelData.label
+    Repeater {model:[{label:"歌词",symbol:"lyrics"},{label:"封面浏览",symbol:"coverflow"},{label:"音效",symbol:"effects"},{label:"播放队列",symbol:"queue"}]
+     Rectangle {width:72;height:48;radius:24;opacity:app.fmMode&&modelData.symbol!=="lyrics"?0.35:1;color:smallHit.pressed?"#30ffffff":"#0dffffff";Accessible.role:Accessible.Button;Accessible.name:modelData.label
       Loader {objectName:"CloudPlayerUtilityIcon"+index;anchors.centerIn:parent;width:28;height:28;sourceComponent:glyph;property string symbol:modelData.symbol;property color ink:"#ddffffff"}
-      MouseArea {id:smallHit;objectName:index===2?"CloudPlayerEffects":index===3?"CloudPlayerQueue":"";anchors.fill:parent;onClicked:{if(index===0)go("lyrics","歌词");else if(index===1)openFlow();else if(index===2)go("effects","音效");else if(index===3){go("queue","播放队列");rows=sessionData.queue||[];}}}
+      MouseArea {id:smallHit;objectName:index===2?"CloudPlayerEffects":index===3?"CloudPlayerQueue":"";anchors.fill:parent;enabled:!(app.fmMode&&modelData.symbol!=="lyrics");onClicked:{if(index===0)go("lyrics","歌词");else if(index===1)openFlow();else if(index===2)go("effects","音效");else if(index===3){go("queue","播放队列");rows=sessionData.queue||[];}}}
      }
     }
    }
@@ -3294,12 +3294,12 @@ Rectangle {
    Rectangle {x:201;y:14;width:46;height:5;radius:3;color:"#68ffffff"}
    Column {x:16;y:30;width:416;spacing:4
    Repeater {model:[app.fmMode?"正在私人漫游":"播放队列","歌词","封面浏览","音量",app.fmMode?"退出私人漫游":"私人漫游","取消"]
-    Rectangle {width:416;height:60;radius:app.groupRadius;visible:!(app.fmMode&&index===2);color:choice.pressed?menuPressed:index===5?menuSurface:"transparent"
+    Rectangle {width:416;height:60;radius:app.groupRadius;opacity:app.fmMode&&index===2?0.35:1;color:choice.pressed?menuPressed:index===5?menuSurface:"transparent"
       Loader {visible:index!==5&&!(index===0&&app.fmMode);x:18;y:16;width:28;height:28;sourceComponent:glyph;property string symbol:["queue","lyrics","coverflow","volume","radio","close"][index];property color ink:accent}
       Loader {visible:index===0&&app.fmMode;x:18;y:16;width:28;height:28;sourceComponent:glyph;property string symbol:"radio";property color ink:accent}
       Text {font.family:app.uiFont;x:index===5?0:64;width:index===5?416:310;horizontalAlignment:index===5?Text.AlignHCenter:Text.AlignLeft;anchors.verticalCenter:parent.verticalCenter;text:modelData;color:primary;font.pixelSize:app.rowType}
       Rectangle {x:64;y:59;width:334;height:1;color:line;visible:index<5}
-      MouseArea {id:choice;anchors.fill:parent;onClicked:{playerMenu=false;if(index===0){if(!app.fmMode){go("queue","播放队列");rows=sessionData.queue||[];}}else if(index===1)go("lyrics","歌词");else if(index===2)openFlow();else if(index===3)showVolume(player.volume);else if(index===4)app.toggleFm();}}}
+      MouseArea {id:choice;anchors.fill:parent;enabled:!(app.fmMode&&index===2);onClicked:{playerMenu=false;if(index===0){if(!app.fmMode){go("queue","播放队列");rows=sessionData.queue||[];}}else if(index===1)go("lyrics","歌词");else if(index===2)openFlow();else if(index===3)showVolume(player.volume);else if(index===4)app.toggleFm();}}}
    }
    }
   }

@@ -442,6 +442,24 @@ static bool native_action(cJSON*j){
   for(int i=0;i<drop;i++)cJSON_DeleteItemFromArray(native.queue,0);
   native.index-=drop;catalog_detach();native.queue_revision++;return true;
  }
+ if(!strcmp(cmd,"queue-restore")){
+  cJSON *q=cJSON_GetObjectItem(j,"queue");int count=cJSON_GetArraySize(q),index=nint(j,"index");
+  if(!cJSON_IsArray(q)||count<1||count>20||index<0||index>=count)return false;
+  for(int i=0;i<count;i++){cJSON*s=cJSON_GetArrayItem(q,i);if(!native_id(nstr(s,"id"))||strlen(nstr(s,"name"))>512||strlen(nstr(s,"artist"))>512||nint(s,"duration")<0)return false;}
+  cJSON*copy=cJSON_Duplicate(q,true);if(!copy)return false;
+  native_stop_audio();native_drop_prefetch();catalog_detach();
+  cJSON_Delete(native.queue);native.queue=copy;native.index=index;native.queue_revision++;
+  native.offline_only=cJSON_IsTrue(cJSON_GetObjectItem(j,"offline"));
+  native.elapsed=native.received=native.total=0;native.announced=false;native.ended=false;native.message[0]=0;
+  char artkey[24];native_art_key_for(native_song(),artkey,sizeof(artkey));
+  snprintf(native.art_key,sizeof(native.art_key),"%s",artkey);
+  native.art_ready=native_art_file(artkey);native.art_revision++;
+  native.lrc[0]=0;native.lyric_revision++;
+  return true;
+ }
+ if(!strcmp(cmd,"stop")){
+  native_stop_audio();native_drop_prefetch();native.queue_revision++;native.message[0]=0;return true;
+ }
  if(!strcmp(cmd,"play")){
   if(cJSON_GetObjectItemCaseSensitive(j,"catalog")){
    cJSON *pos=cJSON_GetObjectItemCaseSensitive(j,"index");
