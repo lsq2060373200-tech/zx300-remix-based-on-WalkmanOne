@@ -4,8 +4,8 @@ enum cache_stage { CACHE_READY, CACHE_PAGE, CACHE_AUDIO, CACHE_PUBLISH, CACHE_ME
 static struct {
     struct native_job job;
     enum cache_stage stage;
-    bool running,stopping,loaded,pre_publish,adopted;
-    char playlist[20],path[512],quality[24],title[256];
+    bool running,stopping,loaded,pre_publish,adopted,album;
+    char playlist[20],path[512],quality[24],title[256],folder[160];
     const char *status;
     unsigned offset,total,saved,skipped,failed,at;
     cJSON *page;
@@ -25,13 +25,15 @@ static bool cache_page_parse(char *data){
     unsigned expected=total-offset<20?total-offset:20,count=0;
     while((line=strtok_r(NULL,"\n",&rest))){
         char *fields=line,*id=strsep(&fields,"\t"),*duration=strsep(&fields,"\t");
-        char *title=strsep(&fields,"\t"),*artist=fields;
+        char *title=strsep(&fields,"\t"),*artist=strsep(&fields,"\t"),*album=fields;
         if(!artist||!title||!duration||!native_id(id)||strlen(title)>240||strlen(artist)>240||
-           strpbrk(artist,"\r\t")||!*duration||strlen(duration)>8||
+           strpbrk(artist,"\r\t")||(album&&(!*album||strlen(album)>18||strspn(album,"0123456789")!=strlen(album)))||
+           !*duration||strlen(duration)>8||
            strspn(duration,"0123456789")!=strlen(duration)||++count>expected)goto invalid;
         cJSON *song=cJSON_CreateObject();
         if(!song||!cJSON_AddStringToObject(song,"id",id)||!cJSON_AddStringToObject(song,"name",title)||
            !cJSON_AddStringToObject(song,"artist",artist)||!cJSON_AddNumberToObject(song,"duration",atoi(duration))||
+           (album&&!cJSON_AddStringToObject(song,"albumId",album))||
            !cJSON_AddItemToArray(page,song)){cJSON_Delete(song);goto invalid;}
     }
     batch.failed+=expected-count;
@@ -70,6 +72,21 @@ static bool batch_start(const char *list){
     snprintf(batch.quality,sizeof(batch.quality),"%s",native_quality());
     batch.running=true;batch.status="reading";return true;
 }
+static bool batch_start_album(const char *id,const char *title){
+    if(batch.running||native.clearing||native.jobs[0].pid||!native_id(id))return false;
+    char net[64];native_line("/tmp/zx300-pan-r22/status",net,sizeof(net));
+    if(strcmp(net,"connected"))return false;
+    char base[160],folder[160];
+    snprintf(base,sizeof(base),"%s",library_download_current());
+    if(!library_album_folder(base,title,id,folder,sizeof(folder))||!library_download_prepare(folder))return false;
+    memset(&batch,0,sizeof(batch));
+    batch.album=true;
+    snprintf(batch.playlist,sizeof(batch.playlist),"%s",id);
+    snprintf(batch.folder,sizeof(batch.folder),"%s",folder);
+    snprintf(batch.title,sizeof(batch.title),"%s",title?title:"");
+    snprintf(batch.quality,sizeof(batch.quality),"%s",native_quality());
+    batch.running=true;batch.status="reading";return true;
+}
 static bool batch_start_current(void){
     if(batch.running||native.clearing||native.jobs[0].pid)return false;
     cJSON *song=native_song();
@@ -101,6 +118,7 @@ static void batch_state(cJSON *state){
     cJSON_AddStringToObject(j,"playlist",batch.playlist);
     cJSON_AddStringToObject(j,"quality",batch.quality);
     cJSON_AddStringToObject(j,"title",batch.title);
+    if(*batch.folder)cJSON_AddStringToObject(j,"folder",batch.folder);
     cJSON_AddStringToObject(j,"status",batch.status);
     cJSON_AddBoolToObject(j,"running",batch.running);
     cJSON_AddNumberToObject(j,"total",batch.total);
@@ -117,7 +135,8 @@ static bool batch_read_page(void){
     else snprintf(arg,sizeof(arg),"%u",batch.offset);
     snprintf(batch.job.out,sizeof(batch.job.out),NROOT "/batch.out");
     snprintf(batch.job.err,sizeof(batch.job.err),NROOT "/batch.err");
-    batch.job.pid=native_spawn(BASE "/network/worker.sh",*batch.playlist?"ui-playlist":"ui-favorites",
+    const char *verb=*batch.playlist?(batch.album?"ui-album":"ui-playlist"):"ui-favorites";
+    batch.job.pid=native_spawn(BASE "/network/worker.sh",verb,
                                arg,batch.job.out,batch.job.err);
     if(batch.job.pid<1){batch.job.pid=0;return false;}
     batch.stage=CACHE_PAGE;batch.status="reading";return true;
@@ -128,6 +147,7 @@ static bool batch_publish(void){
     pid_t child=fork();
     if(child<0)return false;
     if(!child){
+        if(*batch.folder)library_download_override_set(batch.folder);
         int fd=cache_open(batch.path);
         cJSON *q=cache_source_info(batch.path),*song=cJSON_GetArrayItem(batch.page,batch.at);
         if(fd<0||!q||!song||strcmp(nstr(q,"requested"),batch.quality)||

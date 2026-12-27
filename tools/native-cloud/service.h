@@ -366,6 +366,7 @@ static bool native_action(cJSON*j){
  }
  if(native.output_resume&&strcmp(cmd,"toggle")&&strcmp(cmd,"volume")&&strcmp(cmd,"seek"))return false;
  if(!strcmp(cmd,"cache-batch"))return cJSON_IsTrue(cJSON_GetObjectItem(j,"confirm"))&&batch_start(arg);
+ if(!strcmp(cmd,"cache-album"))return cJSON_IsTrue(cJSON_GetObjectItem(j,"confirm"))&&batch_start_album(arg,nstr(j,"title"));
  if(!strcmp(cmd,"cache-current"))return cJSON_IsTrue(cJSON_GetObjectItem(j,"confirm"))&&batch_start_current();
  if(!strcmp(cmd,"delete-cache")){
   int offset=nint(j,"offset");

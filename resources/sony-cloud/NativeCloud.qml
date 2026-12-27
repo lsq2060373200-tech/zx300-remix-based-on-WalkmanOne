@@ -1037,7 +1037,7 @@ Rectangle {
   });
  }
  function action(cmd,arg,extra){
-  if(wifiConnecting&&!networkConnected&&["search","album-search","daily","account","favorites","playlists","albums","album","playlist","login","login-poll","verify","logout","like","unlike","quality","cache-batch","cache-current"].indexOf(cmd)>=0){
+  if(wifiConnecting&&!networkConnected&&["search","album-search","daily","account","favorites","playlists","albums","album","playlist","login","login-poll","verify","logout","like","unlike","quality","cache-batch","cache-current","cache-album"].indexOf(cmd)>=0){
    showToast("正在连接 WiFi，请稍候…");return;
   }
   var body=extra||{};body.command=cmd;body.arg=arg||"";
@@ -1092,7 +1092,7 @@ Rectangle {
      phoneJob="";phoneTarget="";networkReturnPending=false;accountAfterConnect=false;
      if(cmd==="wifi-scan"){phoneScanError=batchRunning?"请先停止批量缓存":"扫描未启动，请稍后重试";return;}
     }
-    notice=cmd==="wifi-forget"?"未能忘记网络，请检查当前网络和播放状态":batchRunning?"请先停止批量缓存再执行此操作":cmd==="delete-cache"?"正在写入缓存，请稍后再删除":cmd==="cache-batch"?"无法开始缓存，请检查网络和当前任务":"操作未完成，请稍后重试";
+    notice=cmd==="wifi-forget"?"未能忘记网络，请检查当前网络和播放状态":batchRunning?"请先停止批量缓存再执行此操作":cmd==="delete-cache"?"正在写入缓存，请稍后再删除":(cmd==="cache-batch"||cmd==="cache-album")?"无法开始缓存，请检查网络和当前任务":"操作未完成，请稍后重试";
     if(cmd==="wifi-connect")networkReturnPending=false;
     if(cmd==="quality")requestedQuality="";
    }finally{
@@ -1987,7 +1987,7 @@ Rectangle {
    onOriginYChanged:if(listBank&&!catalogScroll.running)catalogScroll.start()
    onHeightChanged:if(listBank&&!catalogScroll.running)catalogScroll.start()
    header:Item {width:results.width;height:page==="network"?124:app.coverList?54:0;visible:height>0&&(!app.dailyList||app.rows.length>0)
-    Text {visible:page!=="network";font.family:app.uiFont;x:24;y:13;width:app.cachedList||app.batchList?180:310;elide:Text.ElideRight
+    Text {visible:page!=="network";font.family:app.uiFont;x:24;y:13;width:app.cachedList||app.batchList?180:(app.coverList&&listing==="album"?196:310);elide:Text.ElideRight
      text:app.selectingCache?"已选 "+selectedCacheIds.length+" 首":app.cachedList?"离线 · "+(total||rows.length)+" 首":app.localList?(app.localLoading?"正在加载本地音乐…":(app.localAlbumOpen?("专辑 · "+app.localAlbumName+" · "+(total||rows.length)+" 首"):("本地 · "+(total||rows.length)+" 张专辑"))):app.playlistList?"我的与收藏的歌单":(app.albumList||(page==="search"&&listing==="album-search"))?((total||rows.length)+" 张专辑"):app.dailyList&&total>app.listPageSize?(offset+1)+"–"+(offset+rows.length)+" / "+total+" 首":(app.batchList?total||rows.length:rows.length)+" 首歌曲";color:secondary;font.pixelSize:18}
     Rectangle {x:198;y:2;width:140;height:44;radius:22;visible:app.dailyList
      color:dailyPlay.pressed?menuPressed:menuSurface;border.color:menuEdge;border.width:1
@@ -2022,6 +2022,7 @@ Rectangle {
            sessionData.network==="failed"&&rows.length?"上次连接失败，请检查密码或信号后重试。":
            "选择附近的 WiFi 网络，然后输入密码连接。")}
     }
+    Rectangle {visible:app.coverList&&listing==="album"&&!app.selectingCache&&!catalogJob;x:parent.width-244;y:2;width:108;height:44;radius:22;color:"#18ffffff";Text {font.family:app.uiFont;anchors.centerIn:parent;text:"下载专辑";color:primary;font.pixelSize:18}MouseArea {objectName:"CloudAlbumDownload";anchors.fill:parent;onClicked:app.offerAlbumBatch()}}
     Rectangle {visible:app.coverList&&listing!=="playlists"&&listing!=="albums"&&listing!=="local"&&!app.selectingCache&&!catalogJob;x:parent.width-130;y:2;width:108;height:44;radius:22;color:"#18ffffff";Text {font.family:app.uiFont;anchors.centerIn:parent;text:"封面浏览";color:primary;font.pixelSize:18}MouseArea {objectName:"CloudFlowEntry";anchors.fill:parent;onClicked:openFlow()}}
      Rectangle {visible:app.localList;x:parent.width-150;y:2;width:128;height:44;radius:22;color:localFolderHit.pressed?menuPressed:menuSurface;border.width:1;border.color:menuEdge;Text {font.family:app.uiFont;anchors.centerIn:parent;text:app.localAlbumOpen?"返回专辑":"选择文件夹";color:primary;font.pixelSize:16}MouseArea {id:localFolderHit;objectName:"CloudLocalFolderEntry";anchors.fill:parent;onClicked:{if(app.localAlbumOpen)app.closeLocalAlbum();else app.openLocalFolder();}}}
    }
@@ -2742,6 +2743,13 @@ Rectangle {
   if(!list&&listing!=="favorites"){notice="歌单信息不完整，请重新打开";return;}
   cachePrompt={kind:"batch",list:String(list||""),title:title,count:count};
  }
+ function offerAlbumBatch(){
+  if(pending||sessionData.busy||batchRunning)return;
+  if(!networkConnected){notice="请先连接 WiFi，再下载专辑";return;}
+  if(listing!=="album"||!playlistId){notice="专辑信息不完整，请重新打开";return;}
+  if(!rows.length){notice="专辑歌曲还未加载完成";return;}
+  cachePrompt={kind:"album",id:String(playlistId),title:pageTitle,count:total||rows.length};
+ }
  function offerCurrentCache(){
   if(!song.id||pending||sessionData.busy||batchRunning)return;
   if(!networkConnected){notice="请先连接 WiFi，再缓存当前歌曲";return;}
@@ -2753,6 +2761,7 @@ Rectangle {
   if(!p||pending||sessionData.busy)return;
   if(p.kind==="delete")action("delete-cache","",{ids:p.ids,offset:offset,confirm:true});
   else if(p.kind==="track")action("cache-current","",{confirm:true});
+  else if(p.kind==="album")action("cache-album",p.id,{confirm:true,title:p.title});
   else if(p.kind==="db")action("sony-db-update","",{confirm:true});
   else action("cache-batch",p.list,{confirm:true});
  }
@@ -3012,7 +3021,7 @@ Rectangle {
  // A single persistent mini-player, never duplicated in the header.
  Rectangle {id:miniPlayer;objectName:"CloudMiniPlayer";x:20;y:app.coverList?704:658;width:440;height:72;radius:36;border.width:1;border.color:menuEdge;color:sheetInk;visible:!app.selectingCache&&(!fullscreen||app.coverList)&&song.id!==""
   Image {objectName:"CloudMiniArt";x:14;y:10;width:52;height:52;rotation:-7;cache:false
-   source:visible&&(!results.indexed||results.coversAllowed)?art(song.id):""
+   source:visible&&(!results.indexed||results.coversAllowed)?art(app.playerArtKey):""
    fillMode:Image.PreserveAspectCrop;asynchronous:true;sourceSize.width:48;sourceSize.height:48}
   Text {font.family:app.uiFont;x:80;y:13;width:245;text:song.name||"未知歌曲";textFormat:Text.PlainText;color:primary;font.pixelSize:21;elide:Text.ElideRight}
   Text {font.family:app.uiFont;x:80;y:42;width:245;textFormat:Text.PlainText;text:(song.artist||"")+(song.album?" · "+song.album:"")+(player.offline?" · 离线":"");color:secondary;font.pixelSize:17;elide:Text.ElideRight}
@@ -3061,6 +3070,7 @@ Rectangle {
   property bool clearing:app.clearCacheConfirm
   property bool removing:prompt.kind==="delete"
   property bool track:prompt.kind==="track"
+  property bool album:prompt.kind==="album"
   property bool db:prompt.kind==="db"
   property bool destructive:forgetting||clearing||removing
   function dismiss(){app.forgetTarget=null;app.clearCacheConfirm=false;app.cachePrompt=null;}
@@ -3075,7 +3085,7 @@ Rectangle {
    MouseArea {anchors.fill:parent}
    Rectangle {x:201;y:14;width:46;height:5;radius:3;color:"#68ffffff"}
    Text {x:24;y:36;color:primary;font.family:app.uiFont;font.bold:true;font.pixelSize:app.titleType
-    text:decision.forgetting?"忘记此网络？":decision.clearing?"清除临时缓存？":decision.removing?"删除本地歌曲？":decision.track?"缓存当前歌曲？":decision.db?"更新原生播放器曲库？":"缓存全部歌曲？"}
+    text:decision.forgetting?"忘记此网络？":decision.clearing?"清除临时缓存？":decision.removing?"删除本地歌曲？":decision.track?"缓存当前歌曲？":decision.album?"下载专辑？":decision.db?"更新原生播放器曲库？":"缓存全部歌曲？"}
    Text {objectName:"CloudConfirmSubject";x:24;y:85;width:400;elide:Text.ElideRight;textFormat:Text.PlainText;color:primary;font.family:app.uiFont;font.pixelSize:22
     text:decision.forgetting?app.forgetTarget.name:decision.clearing?app.folderLabel(sessionData.downloadFolder||"NetEase"):decision.prompt.title||""}
    Text {x:24;y:131;width:400;color:secondary;font.family:app.uiFont;font.pixelSize:19;wrapMode:Text.Wrap;lineHeight:1.2
@@ -3084,12 +3094,13 @@ Rectangle {
      decision.clearing?"将停止播放并清除临时下载文件。已保存的歌曲、旧版缓存、账号和收藏都会保留。":
      decision.removing?"同时删除 MUSIC/NetEase 中对应的歌曲，更新 Sony 音乐库后生效。保留网易云收藏，跳过播放或预加载中的歌曲。":
      decision.track?"将当前歌曲下载到本地下载。当前音质："+qualityName(sessionData.quality||"default")+"\n同时补齐封面和歌词；使用网络流量，缓存期间保持连接。":
+     decision.album?"将整张专辑下载到下载文件夹的专辑同名子文件夹。当前音质："+qualityName(sessionData.quality||"default")+"\n同时补齐封面和歌词；使用网络流量，退出后停止，已下载歌曲保留。":
      decision.db?"将在线刷新原生播放器曲库，不会重启设备。扫描完成后新下载的歌曲才会出现在原生播放器中。":
      (decision.prompt.count?"共 "+decision.prompt.count+" 首 · ":"")+qualityName(sessionData.quality||"default")+"\n同时缓存封面和歌词，已有歌曲只补缺项。使用网络流量，退出后停止，已存歌曲保留。"}
    Item {x:22;y:parent.height-93;width:404;height:66
     Repeater {model:2
      Rectangle {x:index*208;width:196;height:66;radius:app.groupRadius;color:confirmHit.pressed?menuPressed:index===0?menuSurface:decision.destructive?dangerWash:accent;border.color:menuEdge;border.width:1
-      Text {anchors.centerIn:parent;text:index===0?"取消":decision.forgetting?"确认忽略":decision.clearing?"停止并清除":decision.removing?"确认删除":decision.db?"开始更新":"开始缓存";color:index===0?primary:decision.destructive?dangerInk:baseInk;font.family:app.uiFont;font.pixelSize:22;font.bold:index===1}
+      Text {anchors.centerIn:parent;text:index===0?"取消":decision.forgetting?"确认忽略":decision.clearing?"停止并清除":decision.removing?"确认删除":decision.db?"开始更新":decision.album?"开始下载":"开始缓存";color:index===0?primary:decision.destructive?dangerInk:baseInk;font.family:app.uiFont;font.pixelSize:22;font.bold:index===1}
       MouseArea {id:confirmHit;objectName:decision.forgetting?(index===1?"CloudForgetConfirm":"CloudForgetCancel"):decision.clearing?(index===1?"CloudClearConfirm":"CloudClearCancel"):(index===1?"CloudCacheConfirm":"CloudCacheCancel");anchors.fill:parent;onClicked:if(index)decision.accept();else decision.dismiss()}
      }
     }

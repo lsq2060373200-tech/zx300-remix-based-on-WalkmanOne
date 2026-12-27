@@ -28,6 +28,7 @@
 #define LOCAL_SD_MUSIC_ROOT "/contents_ext/MUSIC"
 #endif
 static char library_download_selected[160];
+static char library_download_override[160];
 static char library_local_selected[160];
 static bool library_folder_sd(const char *d){return d&&!strncmp(d,"sd:",3);}
 static const char *library_folder_base(const char *d){return library_folder_sd(d)?LOCAL_SD_MUSIC_ROOT:NETEASE_MUSIC_ROOT;}
@@ -68,7 +69,12 @@ static void library_download_root(char *out,size_t size,const char *folder){
     if(*rel)snprintf(out,size,"%s/%s",base,rel);
     else snprintf(out,size,"%s",base);
 }
+static void library_download_override_set(const char *folder){
+    if(folder&&*folder)snprintf(library_download_override,sizeof(library_download_override),"%s",folder);
+    else library_download_override[0]=0;
+}
 static const char *library_download_current(void){
+    if(library_download_override[0])return library_download_override;
     if(library_download_selected[0])return library_download_selected;
     char buf[160];
     int fd=open(CLOUD_DOWNLOAD_FILE,O_RDONLY|O_NOFOLLOW|O_CLOEXEC);
@@ -86,6 +92,53 @@ static const char *library_download_current(void){
     }
     snprintf(library_download_selected,sizeof(library_download_selected),"%s",LIBRARY_DEFAULT_DIR);
     return library_download_selected;
+}
+static size_t library_utf8_trim(char *s,size_t n){
+    if(n){
+        size_t start=n;
+        while(start>0&&((unsigned char)s[start-1]&0xC0)==0x80)start--;
+        if(start>0)start--;
+        unsigned char lead=(unsigned char)s[start];
+        size_t need=lead<0x80?1:lead<0xE0?2:lead<0xF0?3:4;
+        if(n-start<need)n=start;
+    }
+    s[n]=0;return n;
+}
+static void library_album_folder_name(const char *title,const char *id,char *out,size_t size){
+    char clean[96];size_t n=0;
+    const char *invalid="/\\:*?\"<>|";
+    if(title)for(size_t i=0;title[i]&&n<80;i++){
+        unsigned char c=(unsigned char)title[i];
+        if(c<32||c==127||strchr(invalid,c))c='_';
+        if(!n&&(c=='.'||c==' '))c='_';
+        clean[n++]=(char)c;
+    }
+    clean[n]=0;library_utf8_trim(clean,n);n=strlen(clean);
+    while(n&&(clean[n-1]==' '||clean[n-1]=='.'))clean[--n]=0;
+    if(!n)snprintf(clean,sizeof(clean),"专辑%s",id?id:"");
+    snprintf(out,size,"%s",clean);
+}
+static bool library_album_folder(const char *base,const char *title,const char *id,char *out,size_t size){
+    char name[96];library_album_folder_name(title,id,name,sizeof(name));
+    const char *b=base?base:"";
+    if(!strcmp(b,"."))b="";
+    size_t bl=strlen(b);int sep=bl&&b[bl-1]!=':';
+    size_t max=127-bl-(sep?1:0);
+    if(!max)return false;
+    if(strlen(name)>max){name[max]=0;library_utf8_trim(name,max);}
+    if(!*name)return false;
+    snprintf(out,size,"%s%s%s",b,sep?"/":"",name);
+    return library_download_valid(out);
+}
+static bool library_download_prepare(const char *folder){
+    if(!library_download_valid(folder))return false;
+    const char *base=library_folder_base(folder);char root[512],parent[512];
+    if(!library_directory(base,true))return false;
+    library_download_root(root,sizeof(root),folder);
+    snprintf(parent,sizeof(parent),"%s",root);
+    char *slash=strrchr(parent,'/');
+    if(slash&&slash>parent){*slash=0;if(!library_directory(parent,true))return false;}
+    return library_directory(root,true);
 }
 static bool library_download_store(const char *d){
     if(!library_download_valid(d))return false;
