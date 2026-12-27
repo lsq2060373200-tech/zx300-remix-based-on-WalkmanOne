@@ -535,6 +535,19 @@ Rectangle {
  onSongChanged:syncPlayerArt()
  onApiChanged:if(!playerArtURL)syncPlayerArt()
  property var player: sessionData.player || ({volume:31})
+ property bool fmMode:false
+ property bool fmFetching:false
+ property bool fmQueuePending:false
+ property bool fmReady:false
+ property var fmSeen:{}
+ property var fmSeenOrder:[]
+ property string fmQueueAnchor:""
+ property double fmQueueDeadline:0
+ property double fmRetryAt:0
+ property int fmFailures:0
+ property int fmSession:0
+ property int fmFetchSession:0
+ property string fmRestoreMode:""
  property bool coverMode: false
  property int volumeSeen: -1
  property bool volumeVisible: false
@@ -555,6 +568,7 @@ Rectangle {
   return m==="shuffle"?"shuffle":m==="loop"?"repeat":"sequence";
  }
  function cyclePlayMode(){
+  if(fmMode){showToast("私人漫游固定顺序播放");return;}
   var m=String(app.sessionData.playMode||"sequence");
   var next=m==="sequence"?"loop":m==="loop"?"shuffle":"sequence";
   action("play-mode",next);
@@ -794,11 +808,87 @@ Rectangle {
    else notice="暂无可浏览的歌曲";
   }
  }
+ function fmQueueHas(id){
+  if(!id)return false;
+  var q=sessionData.queue||[];
+  for(var i=0;i<q.length;i++)if(String(q[i].id)===String(id))return true;
+  return false;
+ }
+ function fmReset(){
+  fmSession++;fmMode=false;fmFetching=false;fmQueuePending=false;fmReady=false;
+  fmSeen={};fmSeenOrder=[];fmQueueAnchor="";fmQueueDeadline=0;fmRetryAt=0;fmFailures=0;fmRestoreMode="";
+ }
+ function fmStop(restore){
+  if(!fmMode)return;
+  var previous=fmRestoreMode;
+  fmReset();
+  if(restore&&previous&&previous!==String(sessionData.playMode||"sequence"))action("play-mode",previous);
+ }
+ function fmFetch(){
+  if(!fmMode||fmFetching||fmQueuePending)return;
+  if(!networkConnected||!accountSaved){fmStop(true);return;}
+  fmFetching=true;fmFetchSession=fmSession;fmRetryAt=0;action("fm","DEFAULT");
+ }
+ function fmFail(message){
+  fmFetching=false;fmQueuePending=false;
+  if(!fmMode)return;
+  fmFailures++;
+  if(fmFailures>=3){showToast(message||"私人漫游暂不可用");fmStop(true);return;}
+  fmRetryAt=Date.now()+4000;
+  if(message&&!fmReady)notice=message;
+ }
+ function fmTick(){
+  if(!fmMode)return;
+  if(fmQueuePending){
+   if(fmQueueHas(fmQueueAnchor)){fmQueuePending=false;if(!fmReady)fmReady=true;}
+   else if(Date.now()>fmQueueDeadline){fmQueuePending=false;fmFail("私人漫游队列更新超时");}
+   else return;
+  }
+  if(!fmMode||fmFetching||Date.now()<fmRetryAt)return;
+  if(!networkConnected||!accountSaved){fmStop(true);return;}
+  if(!fmReady){fmFetch();return;}
+  var q=sessionData.queue||[],idx=Number(sessionData.player&&sessionData.player.index);
+  if(!q.length||!isFinite(idx)||idx<0||idx>=q.length)return;
+  if(q.length-idx-1<=1)fmFetch();
+ }
+ function acceptFmResult(text){
+  if(!fmMode||!fmFetching||fmFetchSession!==fmSession)return;
+  fmFetching=false;
+  var songs=parseSongRows(text),fresh=[];
+  for(var i=0;i<songs.length;i++){
+   var id=String(songs[i].id);
+   if(fmSeen[id])continue;
+   if(fmSeenOrder.length>=500)delete fmSeen[fmSeenOrder.shift()];
+   fmSeen[id]=true;fmSeenOrder.push(id);fresh.push(songs[i]);
+  }
+  if(!fresh.length){fmFail("私人漫游暂无新歌曲");return;}
+  fmFailures=0;
+  fmQueuePending=true;fmQueueAnchor=String(fresh[fresh.length-1].id);fmQueueDeadline=Date.now()+6000;
+  if(!fmReady){
+   action("play","",{queue:fresh,index:0,offline:false});
+   if(page!=="player")go("player","正在播放");
+   notice="";showToast("私人漫游已开启");
+  }else action("queue-append","",{songs:fresh,keep:8});
+ }
+ function fmStart(){
+  if(fmMode||fmFetching)return;
+  if(!networkConnected){showToast("请先连接 WiFi");return;}
+  if(!accountSaved){showToast("请先登录网易云");return;}
+  fmReset();fmMode=true;
+  fmRestoreMode=String(sessionData.playMode||"sequence");
+  if(fmRestoreMode!=="sequence")action("play-mode","sequence");
+  notice="正在开启私人漫游…";fmFetch();
+ }
+ function toggleFm(){
+  if(fmMode){fmStop(true);showToast("已退出私人漫游");}
+  else fmStart();
+ }
  function playFlow(i){
   if(i<0||i>=rows.length||catalogJob)return;
   var fromQueue=page==="queue";
   var offline=fromQueue?!!player.offlineOnly:listing==="cached"||listing==="local";
   if(!offline&&wifiConnecting){showToast("正在连接 WiFi，请稍候…");return;}
+  if(fmMode)fmStop(true);
   var ticket=fromQueue?player.catalog:rows.catalog;
   if(offline&&ticket){
    var absolute=fromQueue?player.catalogIndex-player.index+i:i;
@@ -940,7 +1030,7 @@ Rectangle {
   request("POST","open",{},function(code){
    opening=false;
    if(code!==202){notice="请先暂停 Sony 播放，再打开网易云音乐";return;}
-   page="home";pageTitle="网易云音乐";tab=0;history=[];notice="";networkReturnPending=false;
+   page="home";pageTitle="网易云音乐";tab=0;fmReset();history=[];notice="";networkReturnPending=false;
    closePageLoad();
    resetPoll();firstStatus=true;seen=-1;lyricSeen=-1;loginPolling=false;loginState=0;
    restorePending=true;restoreAttempts=0;restoreAfter=0;
@@ -1029,7 +1119,7 @@ Rectangle {
  }
  function closeApp(){
   if(closing)return;
-  closing=true;resetPoll();actionQueue=[];
+  closing=true;fmReset();resetPoll();actionQueue=[];
   closePageLoad();
   forgetTarget=null;cancelRestore();firstStatus=false;accountAfterConnect=false;cachePrompt=null;exitCacheSelection();closeAnalyzer();clearCacheConfirm=false;coverMode=false;loginPolling=false;keyboard=false;
   // Keep the Sony controls covered until the service confirms audio release.
@@ -1048,7 +1138,7 @@ Rectangle {
   });
  }
  function action(cmd,arg,extra){
-  if(wifiConnecting&&!networkConnected&&["search","album-search","daily","account","favorites","playlists","albums","album","playlist","login","login-poll","verify","logout","like","unlike","quality","cache-batch","cache-current","cache-album"].indexOf(cmd)>=0){
+  if(wifiConnecting&&!networkConnected&&["search","album-search","daily","account","favorites","playlists","albums","album","playlist","login","login-poll","verify","logout","like","unlike","quality","cache-batch","cache-current","cache-album","fm"].indexOf(cmd)>=0){
    showToast("正在连接 WiFi，请稍候…");return;
   }
   var body=extra||{};body.command=cmd;body.arg=arg||"";
@@ -1086,6 +1176,7 @@ Rectangle {
   request("POST","action",body,function(code){
    try{
     if(code===202){if(cmd==="sony-db-update"){notice="已开始在线刷新原生播放器曲库…";poll();return;}if(cmd==="cache-current"){notice="已开始缓存当前歌曲";poll();return;}if(cmd==="local-folder"&&listing==="local"&&page==="list")fetchLocal();poll();return;}
+    if(cmd==="fm"){fmFetching=false;fmFail("私人漫游暂不可用");return;}
     var stalePageAction=isListPageKind(cmd)&&(item.epoch===undefined||item.epoch!==navEpoch||item.page!==page||item.listing!==listing);
     if(cmd==="cancel"){poll();return;}
     if(isListPageKind(cmd)){
@@ -1275,6 +1366,7 @@ Rectangle {
  }
  function playCachedTrack(track){
   if(!track||!track.id)return;
+  if(fmMode)fmStop(true);
   action("play","",{queue:[track],index:0,offline:true});
   go("player","正在播放");
  }
@@ -1397,7 +1489,8 @@ Rectangle {
  function chooseFolder(f){if(folderTarget==="local")action("local-folder",String(f||"."));else action("download-folder",String(f||"."));back();}
  function cacheSize(n){return (n/1048576).toFixed(1)+" MB";}
  function clearPlaybackCache(){clearCacheConfirm=false;action("clear-cache","",{confirm:true});}
- function parseRows(text){var a=[],lines=text.split("\n");total=0;for(var i=0;i<lines.length;i++){var s=lines[i].split("\t");if(s[0]==="page"){offset=Number(s[1]);total=Number(s[2]);}else if(s.length>=4 && /^\d+$/.test(s[0]))a.push({id:s[0],duration:Number(s[1]),name:s[2],artist:s[3],albumId:s.length>=5?s[4]:"",artLocal:false});}rows=a;if(typeof results!=="undefined")results.positionViewAtBeginning();}
+ function parseRows(text){var a=parseSongRows(text),lines=text.split("\n");offset=0;total=0;for(var i=0;i<lines.length;i++){var s=lines[i].split("\t");if(s[0]==="page"){offset=Number(s[1]);total=Number(s[2]);}}rows=a;if(typeof results!=="undefined")results.positionViewAtBeginning();}
+ function parseSongRows(text){var a=[],lines=String(text||"").split("\n");for(var i=0;i<lines.length;i++){var s=lines[i].split("\t");if(s.length>=4 && /^\d+$/.test(s[0]))a.push({id:s[0],duration:Number(s[1]),name:s[2],artist:s[3],albumId:s.length>=5?s[4]:"",artLocal:false});}return a;}
  // The current status already owns the raw LRC. Don't keep a second JS
  // object graph for a hidden lyrics page while the catalog or player is up.
  function syncLyrics(){
@@ -1541,7 +1634,7 @@ Rectangle {
   // status holds the last completed command, even across closing and reopening
   // the app. Snapshot it once, without replaying selection, login or logout.
   if(first)seen=s.revision;
-  volumeSeen=vr;syncSharedNetwork(s);sessionData=s;if(s.active&&cacheFetchPending&&!s.busy&&!pending&&(page==="cache-settings"||(page==="list"&&listing==="cached")))fetchCache();if(s.active)ensureArt();
+  volumeSeen=vr;syncSharedNetwork(s);sessionData=s;if(fmMode)fmTick();if(s.active&&cacheFetchPending&&!s.busy&&!pending&&(page==="cache-settings"||(page==="list"&&listing==="cached")))fetchCache();if(s.active)ensureArt();
   restoreSession(s,s.revision!==seen);
   if(!s.active){
    if(audioReleased(s)||(!closing&&!s.pcm4Open&&!(s.player&&s.player.running)))visible=false;
@@ -1602,6 +1695,7 @@ Rectangle {
    }else if(!s.message)notice="正在核对热点状态，请稍后再试";
   }
   else if(k==="account")consumeAccount(s,r);
+  else if(k==="fm")acceptFmResult(r);
   else if(k==="daily")acceptDaily(r,!!s.message);
   else if(k==="search"||k==="album-search"||k==="favorites"||k==="playlists"||k==="albums"||k==="playlist"||k==="album"){if(k===listing && (page==="list"||page==="search"))parseRows(r);}
   else if(k==="cached"||k==="clear-cache"||k==="delete-cache"){
@@ -1713,7 +1807,8 @@ Rectangle {
   else if(name==="bluetooth"){c.moveTo(-7,-7);c.lineTo(7,7);c.lineTo(0,13);c.lineTo(0,-13);c.lineTo(7,-7);c.lineTo(-7,7);c.stroke();}
  else if(name==="wifi"){c.beginPath();c.arc(0,10,2.5,0,Math.PI*2);c.fill();c.beginPath();c.arc(0,10,8,Math.PI*1.25,Math.PI*1.75);c.stroke();c.beginPath();c.arc(0,10,14,Math.PI*1.25,Math.PI*1.75);c.stroke();}
   else if(name==="volume"){c.moveTo(-10,-4);c.lineTo(-5,-4);c.lineTo(1,-10);c.lineTo(1,10);c.lineTo(-5,4);c.lineTo(-10,4);c.closePath();c.stroke();c.beginPath();c.arc(1,0,9,-0.8,0.8);c.stroke();}
-  else if(name==="effects"){c.moveTo(-12,-8);c.lineTo(12,-8);c.moveTo(-12,0);c.lineTo(12,0);c.moveTo(-12,8);c.lineTo(12,8);c.stroke();c.beginPath();c.arc(-5,-8,2.4,0,Math.PI*2);c.stroke();c.beginPath();c.arc(4,0,2.4,0,Math.PI*2);c.stroke();c.beginPath();c.arc(-2,8,2.4,0,Math.PI*2);c.stroke();}
+  else if(name==="radio"){c.beginPath();c.arc(0,4,3,0,Math.PI*2);c.fill();c.beginPath();c.arc(0,4,9,-Math.PI*.78,-Math.PI*.22);c.stroke();c.beginPath();c.arc(0,4,15,-Math.PI*.78,-Math.PI*.22);c.stroke();}
+   else if(name==="effects"){c.moveTo(-12,-8);c.lineTo(12,-8);c.moveTo(-12,0);c.lineTo(12,0);c.moveTo(-12,8);c.lineTo(12,8);c.stroke();c.beginPath();c.arc(-5,-8,2.4,0,Math.PI*2);c.stroke();c.beginPath();c.arc(4,0,2.4,0,Math.PI*2);c.stroke();c.beginPath();c.arc(-2,8,2.4,0,Math.PI*2);c.stroke();}
  }
  Component {id: glyph;Canvas {id:glyphCanvas;property string name: parent.symbol||"music";property color ink: parent.ink||app.primary;onNameChanged:requestPaint();onInkChanged:requestPaint();onVisibleChanged:if(visible)requestPaint();onPaint:{var c=app.paintContext(glyphCanvas);if(c)app.icon(c,name,width,height,ink);}}}
  Component {id:frostTexture
@@ -3176,12 +3271,12 @@ Rectangle {
    MouseArea {anchors.fill:parent}
    Rectangle {x:201;y:14;width:46;height:5;radius:3;color:"#68ffffff"}
    Column {x:16;y:30;width:416;spacing:4
-   Repeater {model:["播放队列","歌词","封面浏览","音量","取消"]
-    Rectangle {width:416;height:60;radius:app.groupRadius;color:choice.pressed?menuPressed:index===4?menuSurface:"transparent"
-      Loader {visible:index!==4;x:18;y:16;width:28;height:28;sourceComponent:glyph;property string symbol:["queue","lyrics","coverflow","volume","close"][index];property color ink:accent}
-      Text {font.family:app.uiFont;x:index===4?0:64;width:index===4?416:310;horizontalAlignment:index===4?Text.AlignHCenter:Text.AlignLeft;anchors.verticalCenter:parent.verticalCenter;text:modelData;color:primary;font.pixelSize:app.rowType}
-      Rectangle {x:64;y:59;width:334;height:1;color:line;visible:index<4}
-      MouseArea {id:choice;anchors.fill:parent;onClicked:{playerMenu=false;if(index===0){go("queue","播放队列");rows=sessionData.queue||[];}else if(index===1)go("lyrics","歌词");else if(index===2)openFlow();else if(index===3)showVolume(player.volume);}}}
+   Repeater {model:["播放队列","歌词","封面浏览","音量",app.fmMode?"退出私人漫游":"私人漫游","取消"]
+    Rectangle {width:416;height:60;radius:app.groupRadius;color:choice.pressed?menuPressed:index===5?menuSurface:"transparent"
+      Loader {visible:index!==5;x:18;y:16;width:28;height:28;sourceComponent:glyph;property string symbol:["queue","lyrics","coverflow","volume","radio","close"][index];property color ink:accent}
+      Text {font.family:app.uiFont;x:index===5?0:64;width:index===5?416:310;horizontalAlignment:index===5?Text.AlignHCenter:Text.AlignLeft;anchors.verticalCenter:parent.verticalCenter;text:modelData;color:primary;font.pixelSize:app.rowType}
+      Rectangle {x:64;y:59;width:334;height:1;color:line;visible:index<5}
+      MouseArea {id:choice;anchors.fill:parent;onClicked:{playerMenu=false;if(index===0){go("queue","播放队列");rows=sessionData.queue||[];}else if(index===1)go("lyrics","歌词");else if(index===2)openFlow();else if(index===3)showVolume(player.volume);else if(index===4)app.toggleFm();}}}
    }
    }
   }

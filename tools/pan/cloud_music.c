@@ -974,7 +974,7 @@ int main(int argc,char **argv) {
         if(parent==1||prctl(PR_SET_PDEATHSIG,SIGTERM)||getppid()!=parent)return 1;
     }
 #endif
-    int account_cmd=argc==3&&(!strcmp(argv[1],"login")||!strcmp(argv[1],"login-poll")||!strcmp(argv[1],"account")||!strcmp(argv[1],"logout")||!strcmp(argv[1],"favorites")||!strcmp(argv[1],"daily")||!strcmp(argv[1],"playlists")||!strcmp(argv[1],"albums")||!strcmp(argv[1],"album")||!strcmp(argv[1],"playlist")||!strcmp(argv[1],"like")||!strcmp(argv[1],"unlike")||!strcmp(argv[1],"liked")||!strcmp(argv[1],"verify"));
+    int account_cmd=argc==3&&(!strcmp(argv[1],"login")||!strcmp(argv[1],"login-poll")||!strcmp(argv[1],"account")||!strcmp(argv[1],"logout")||!strcmp(argv[1],"favorites")||!strcmp(argv[1],"daily")||!strcmp(argv[1],"fm")||!strcmp(argv[1],"playlists")||!strcmp(argv[1],"albums")||!strcmp(argv[1],"album")||!strcmp(argv[1],"playlist")||!strcmp(argv[1],"like")||!strcmp(argv[1],"unlike")||!strcmp(argv[1],"liked")||!strcmp(argv[1],"verify"));
     if(argc!=3 || (!stream_mode&&!account_cmd&&strcmp(argv[1],"search")&&strcmp(argv[1],"search-albums")&&strcmp(argv[1],"lyrics")&&strcmp(argv[1],"local-lyrics")&&strcmp(argv[1],"cache")&&strcmp(argv[1],"probe")&&strcmp(argv[1],"source-info")&&strcmp(argv[1],"art"))) {
         fprintf(stderr,"usage: cloud-music search TEXT | daily OFFSET | albums OFFSET | album ID:OFFSET | lyrics SONG_ID | local-lyrics TITLE<TAB>ARTIST<TAB>DURATION | cache SONG_ID | probe HTTPS_URL\n"); return 2;
     }

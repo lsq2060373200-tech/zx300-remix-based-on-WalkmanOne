@@ -116,6 +116,41 @@ static int daily_rows(cJSON *songs,int offset) {
 done:
     cJSON_Delete(page);return ok;
 }
+static char *fm_eapi_params(const char *payload){
+    const char *path="/api/v1/radio/get";
+    char digest_input[4096],plain[4096],hex[33];unsigned char digest[16];
+    int n=snprintf(digest_input,sizeof(digest_input),"nobody%suse%smd5forencrypt",path,payload);
+    if(n<0||n>=(int)sizeof(digest_input)||mbedtls_md5((unsigned char*)digest_input,n,digest))return NULL;
+    for(int i=0;i<16;i++)snprintf(hex+2*i,3,"%02x",digest[i]);
+    n=snprintf(plain,sizeof(plain),"%s-36cd479b6b5-%s-36cd479b6b5-%s",path,payload,hex);
+    if(n<0||n>(int)sizeof(plain)-16)return NULL;
+    int padded=(n/16+1)*16;memset(plain+n,padded-n,padded-n);
+    char *params=malloc(8+(size_t)padded*2);if(!params)return NULL;memcpy(params,"params=",7);
+    mbedtls_aes_context aes;mbedtls_aes_init(&aes);
+    int ok=!mbedtls_aes_setkey_enc(&aes,(const unsigned char*)"e82ckenh8dichen8",128);
+    for(int i=0;i<padded&&ok;i+=16){unsigned char block[16];ok=!mbedtls_aes_crypt_ecb(&aes,MBEDTLS_AES_ENCRYPT,(unsigned char*)plain+i,block);for(int k=0;k<16;k++)snprintf(params+7+(i+k)*2,3,"%02x",block[k]);}
+    mbedtls_aes_free(&aes);if(!ok){free(params);return NULL;}return params;
+}
+static cJSON *fm_fetch(void){
+    cJSON *p=cJSON_CreateObject();
+    if(!p)return NULL;
+    cJSON_AddStringToObject(p,"mode","DEFAULT");
+    cJSON_AddStringToObject(p,"limit","3");
+    cJSON_AddStringToObject(p,"header","{\"os\":\"pc\",\"appver\":\"\",\"osver\":\"\",\"deviceId\":\"pyncm!\"}");
+    char *payload=cJSON_PrintUnformatted(p);cJSON_Delete(p);
+    char *params=payload?fm_eapi_params(payload):NULL;free(payload);
+    cJSON *j=NULL;
+    if(params){
+        struct sink s={.max=META_MAX};request_post=params;
+        int ok=fetch("https://music.163.com/eapi/v1/radio/get",&s,35);
+        request_post=NULL;free(params);
+        if(ok&&s.data)j=cJSON_ParseWithLength(s.data,s.size+1);
+        free(s.data);
+    }
+    if(j&&response_code(j)==200&&cJSON_IsArray(cJSON_GetObjectItemCaseSensitive(j,"data")))return j;
+    cJSON_Delete(j);
+    return account_get("/api/v1/radio/get?limit=3&mode=DEFAULT");
+}
 static int account_command(const char *command,const char *arg) {
     int offset=0;
     if(!strcmp(command,"daily")&&(strlen(arg)>6||strspn(arg,"0123456789")!=strlen(arg)||
@@ -155,6 +190,16 @@ static int account_command(const char *command,const char *arg) {
                 if(!cJSON_IsNumber(id))continue;
                 snprintf(n,sizeof(n),"%.0f",id->valuedouble);if(!strcmp(n,arg)){liked=1;break;}}
             puts(liked?"liked":"unliked");ok=1;}
+    }else if(!strcmp(command,"fm")) {
+        j=fm_fetch();if(!j)return 0;
+        int code=response_code(j);
+        cJSON *data=cJSON_GetObjectItemCaseSensitive(j,"data");
+        if(code==200&&cJSON_IsArray(data)){
+            printf("page\t0\t%d\n",cJSON_GetArraySize(data));
+            ok=song_rows(data);
+        }
+        if(!ok)err=code==301||code==302?"login_required":"collection_request_failed";
+        cJSON_Delete(j);return ok;
     }else if(!strcmp(command,"daily")) {
         request_post="";
         j=account_get("/api/v3/discovery/recommend/songs");

@@ -422,6 +422,26 @@ static bool native_action(cJSON*j){
   }
   catalog_detach();native.queue_revision++;return true;
  }
+ if(!strcmp(cmd,"queue-append")){
+  cJSON *songs=cJSON_GetObjectItem(j,"songs");int n=cJSON_GetArraySize(songs);
+  int count=native.queue?cJSON_GetArraySize(native.queue):0;
+  int keep=nint(j,"keep");if(keep<2)keep=2;if(keep>20)keep=20;
+  if(!native.queue||native.index<0||native.index>=count||n<1||n>10)return false;
+  int total=count+n,drop=total-keep;if(drop<0)drop=0;if(drop>native.index)drop=native.index;
+  if(total-drop>20)return false;
+  for(int i=0;i<n;i++){
+   cJSON *s=cJSON_GetArrayItem(songs,i);
+   if(!native_id(nstr(s,"id"))||strlen(nstr(s,"name"))>512||strlen(nstr(s,"artist"))>512||nint(s,"duration")<0)return false;
+  }
+  cJSON *copy=cJSON_Duplicate(songs,true);if(!copy)return false;
+  for(int i=0;i<n;i++){
+   cJSON *song=cJSON_DetachItemFromArray(copy,0);
+   if(!song||!cJSON_AddItemToArray(native.queue,song)){if(song)cJSON_Delete(song);cJSON_Delete(copy);return false;}
+  }
+  cJSON_Delete(copy);
+  for(int i=0;i<drop;i++)cJSON_DeleteItemFromArray(native.queue,0);
+  native.index-=drop;catalog_detach();native.queue_revision++;return true;
+ }
  if(!strcmp(cmd,"play")){
   if(cJSON_GetObjectItemCaseSensitive(j,"catalog")){
    cJSON *pos=cJSON_GetObjectItemCaseSensitive(j,"index");
@@ -444,7 +464,7 @@ static bool native_action(cJSON*j){
  }
  struct {const char*cmd,*verb;bool network;} verbs[]={
  {"search","ui-search",false},{"album-search","ui-search-albums",false},{"account","ui-account",false},{"favorites","ui-favorites",false},{"playlists","ui-playlists",false},{"albums","ui-albums",false},{"album","ui-album",false},{"playlist","ui-playlist",false},
- {"login","ui-login",false},{"login-poll","ui-login-poll",false},{"verify","ui-verify",false},{"logout","ui-logout",false},{"like","ui-like",false},{"unlike","ui-unlike",false}};
+ {"login","ui-login",false},{"login-poll","ui-login-poll",false},{"verify","ui-verify",false},{"logout","ui-logout",false},{"like","ui-like",false},{"unlike","ui-unlike",false},{"fm","ui-fm",false}};
  for(unsigned i=0;i<sizeof(verbs)/sizeof(verbs[0]);i++)if(!strcmp(cmd,verbs[i].cmd))return native_job_start(0,cmd,verbs[i].verb,arg,verbs[i].network);
  return false;
 }
