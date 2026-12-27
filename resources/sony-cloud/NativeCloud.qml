@@ -2053,17 +2053,17 @@ Rectangle {
      }
     }
     Text {x:18;font.family:app.uiFont;text:"收藏与发现";color:secondary;font.pixelSize:app.sectionType}
-    Rectangle {width:432;height:312;radius:app.groupRadius;color:menuSurface;border.width:1;border.color:menuEdge
+    Rectangle {width:432;height:390;radius:app.groupRadius;color:menuSurface;border.width:1;border.color:menuEdge
      Column {width:432
-      Repeater {model:[{name:"每日推荐",symbol:"daily",kind:"daily"},{name:"我的歌单",detail:"创建和收藏的歌单",symbol:"library",kind:"playlists"},{name:"收藏的专辑",detail:"网易云收藏",symbol:"music",kind:"albums"},{name:"发现歌曲",detail:"搜索歌曲、歌手与专辑",symbol:"search",kind:"search"}]
+      Repeater {model:[{name:"每日推荐",symbol:"daily",kind:"daily"},{name:"私人漫游",detail:"按喜好连续播放",symbol:"radio",kind:"fm"},{name:"收藏专辑",detail:"网易云收藏",symbol:"music",kind:"albums"},{name:"我的歌单",detail:"创建和收藏的歌单",symbol:"library",kind:"playlists"},{name:"发现歌曲",detail:"搜索歌曲、歌手与专辑",symbol:"search",kind:"search"}]
        Item {width:432;height:78
         Rectangle {anchors.fill:parent;radius:app.groupRadius;color:homeHit.pressed?menuPressed:"transparent"}
-        Loader {x:18;y:25;width:28;height:28;sourceComponent:glyph;property string symbol:modelData.symbol;property color ink:symbol==="daily"?app.accent:app.primary}
+        Loader {x:18;y:25;width:28;height:28;sourceComponent:glyph;property string symbol:modelData.symbol;property color ink:symbol==="daily"||symbol==="fm"?app.accent:app.primary}
         Text {font.family:app.uiFont;x:60;y:11;text:modelData.name;color:primary;font.pixelSize:app.rowType}
-        Text {font.family:app.uiFont;x:60;y:43;text:modelData.kind==="daily"?app.dailyHint:modelData.detail;color:secondary;font.pixelSize:app.detailType}
+        Text {font.family:app.uiFont;x:60;y:43;text:modelData.kind==="daily"?app.dailyHint:modelData.kind==="fm"&&app.fmMode?"正在漫游 · 点击退出":modelData.detail;color:secondary;font.pixelSize:app.detailType}
         Loader {x:394;y:29;width:20;height:20;sourceComponent:glyph;property string symbol:"chevron";property color ink:secondary}
-        Rectangle {x:60;y:77;width:354;height:1;color:line;visible:index<3}
-        MouseArea {id:homeHit;objectName:modelData.kind==="daily"?"CloudDailyEntry":"";anchors.fill:parent;onClicked:modelData.kind==="daily"?app.openDaily(0):modelData.kind==="search"?chooseTab(1):load(modelData.kind,modelData.name)}
+        Rectangle {x:60;y:77;width:354;height:1;color:line;visible:index<4}
+        MouseArea {id:homeHit;objectName:modelData.kind==="daily"?"CloudDailyEntry":modelData.kind==="fm"?"CloudPrivateRoamingEntry":"";anchors.fill:parent;onClicked:modelData.kind==="daily"?app.openDaily(0):modelData.kind==="fm"?app.toggleFm():modelData.kind==="search"?chooseTab(1):load(modelData.kind,modelData.name)}
        }
       }
      }
