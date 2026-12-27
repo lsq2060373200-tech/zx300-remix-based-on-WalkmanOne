@@ -300,6 +300,27 @@ static void native_cancel_auto_cache(void){
  * stream-* files behind. Once the new decoder is confirmed, remove every
  * stream-* file that is neither current, prefetched, nor being saved. */
 static bool native_stream_prune_pending;
+static bool native_copy_cover(const char *from_id,const char *to_id){
+ if(!from_id||!*from_id||!to_id||!*to_id||!strcmp(from_id,to_id))return false;
+ char from[512],to[512],tmp[560];snprintf(from,sizeof(from),NCACHE "/%s.jpg",from_id);
+ snprintf(to,sizeof(to),NCACHE "/%s.jpg",to_id);snprintf(tmp,sizeof(tmp),NCACHE "/%s.jpg.promote",to_id);
+ int in=open(from,O_RDONLY|O_CLOEXEC);if(in<0)return false;
+ struct stat st;
+ if(fstat(in,&st)||!S_ISREG(st.st_mode)||st.st_size<=0||(uint64_t)st.st_size>CLOUD_ART_MAX){close(in);return false;}
+ int out=open(tmp,O_WRONLY|O_CREAT|O_TRUNC|O_CLOEXEC,0600);
+ if(out<0){close(in);return false;}
+ char buf[16384];bool ok=true;ssize_t n;
+ while(ok&&(n=read(in,buf,sizeof(buf)))>0){
+  const char*p=buf;ssize_t left=n;
+  while(left>0){ssize_t w=write(out,p,(size_t)left);if(w<=0){ok=false;break;}p+=w;left-=w;}
+ }
+ if(n<0)ok=false;
+ if(close(in))ok=false;
+ if(close(out))ok=false;
+ if(ok&&rename(tmp,to))ok=false;
+ if(!ok)unlink(tmp);
+ return ok;
+}
 static bool native_stream_keep(const char *name){
  const char *paths[4]={native.stream_path,native.prefetch_path,
   cache_saves[0].pid>0?cache_saves[0].path:"",
@@ -493,6 +514,11 @@ static void native_play(int index){
  if(native.output_resume||(native.jobs[0].pid&&!strcmp(native.jobs[0].kind,"audio-output"))){snprintf(native.message,sizeof(native.message),"正在交还蓝牙控制器，请稍后播放");return;}
  int n=cJSON_GetArraySize(native.queue);if(index<0||index>=n)return;
  const char*id=nstr(cJSON_GetArrayItem(native.queue,index),"id");
+ const char*album=nstr(cJSON_GetArrayItem(native.queue,index),"albumId");
+ char old_art_id[24]="",old_art_album[24]="";
+ bool old_art_ready=native.art_ready;
+ snprintf(old_art_id,sizeof(old_art_id),"%s",nstr(native_song(),"id"));
+ snprintf(old_art_album,sizeof(old_art_album),"%s",native.art_album);
  int prefetched=native_stream_progress(native.prefetch_path,&native.prefetch_received,&native.prefetch_total);
  bool reuse=*native.prefetch_id&&!strcmp(id,native.prefetch_id)&&!native.prefetch_failed&&prefetched!=-1&&
      (native.prefetch.pid>0||prefetched==1);
@@ -525,7 +551,12 @@ static void native_play(int index){
   native_drop_prefetch();native.waiting=native_start_stream(&native.stream,native.stream_path,sizeof(native.stream_path),id,"stream");
   }
  }
+ bool reuse_art=old_art_ready&&*old_art_album&&*album&&!strcmp(old_art_album,album)&&!local_track;
  native.art_attempts=0;native.art_ready=false;native.art_retry_at=0;
+ if(reuse_art&&(media_cover(id)||native_copy_cover(old_art_id,id))){
+  native.art_ready=true;native.art_attempts=3;
+ }
+ snprintf(native.art_album,sizeof(native.art_album),"%s",album);
 #ifdef NETEASE_KEEP_SONGS
  if(local_track){
   native.art_ready=media_cover(id);
@@ -539,7 +570,7 @@ static void native_play(int index){
     snprintf(native.jobs[2].local,sizeof(native.jobs[2].local),"%s",local);
   }
  }else{
-  native.art_ready=media_cover(id);native.art_revision++;
+  if(!native.art_ready)native.art_ready=media_cover(id);native.art_revision++;
   if(media_lyrics(id,native.lrc,sizeof(native.lrc)))native.lyric_revision++;
   if(native.offline||native.offline_only){
    native.art_attempts=3;
@@ -547,7 +578,7 @@ static void native_play(int index){
   }else if(native.waiting)native_companion_begin(id);
  }
 #else
- if(native.offline||native.offline_only){char file[512];snprintf(file,sizeof(file),NCACHE "/%s.jpg",id);native.art_ready=access(file,R_OK)==0;native.art_attempts=3;native.art_revision++;snprintf(file,sizeof(file),NCACHE "/%s.lrc",id);native_read(file,native.lrc,sizeof(native.lrc));native.lyric_revision++;}
+ if(native.offline||native.offline_only){char file[512];snprintf(file,sizeof(file),NCACHE "/%s.jpg",id);if(!native.art_ready)native.art_ready=access(file,R_OK)==0;native.art_attempts=3;native.art_revision++;snprintf(file,sizeof(file),NCACHE "/%s.lrc",id);native_read(file,native.lrc,sizeof(native.lrc));native.lyric_revision++;}
  else {native_art_start();native_job_start(2,"lyrics","ui-lyrics",id,false);native_lookup_like(id);}
 #endif
  if(!native.waiting){native.stream_failed=true;snprintf(native.message,sizeof(native.message),native.offline_only?"该歌曲缓存不完整，请联网重新播放后再试":"无法连接音源，请重试");}

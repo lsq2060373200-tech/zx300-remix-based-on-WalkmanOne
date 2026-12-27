@@ -518,6 +518,17 @@ Rectangle {
  FontLoader {id:completeFont;source:deviceFont()==="DFHeiW5-A-SONY"?"file:///system/vendor/sony/fonts-zx300/NotoSansCJKsc-Regular.otf":""}
  property string uiFont:completeFont.status===FontLoader.Ready?completeFont.name:deviceFont()
  property var song: sessionData.player && sessionData.player.song ? sessionData.player.song : ({id:"",name:"尚未播放",artist:"选择一首歌曲",duration:0})
+ property string playerArtAlbum:""
+ property string playerArtURL:""
+ function syncPlayerArt(){
+  var id=song&&song.id?String(song.id):"";
+  if(!id){playerArtAlbum="";playerArtURL="";return;}
+  var aid=song.albumId===undefined||song.albumId===null?"":String(song.albumId);
+  if(playerArtURL&&aid&&aid!=="0"&&aid===playerArtAlbum)return;
+  playerArtAlbum=aid;playerArtURL="";
+ }
+ onSongChanged:syncPlayerArt()
+ onApiChanged:if(!playerArtURL)syncPlayerArt()
  property var player: sessionData.player || ({volume:31})
  property bool coverMode: false
  property int volumeSeen: -1
@@ -572,6 +583,7 @@ Rectangle {
  Timer {id:volumeHide;interval:4000;onTriggered:app.volumeVisible=false}
  function ensureArt(reenter){
   var id=String(song.id||""),t=Date.now();
+  if(playerArtURL&&song.albumId&&String(song.albumId)===playerArtAlbum)return;
   if(!api||!id||!networkConnected||sessionData.artState==="ready")return;
   // The service owns this attempt. A failure should not start a second
   // download on the next status poll. Reopening the page can still retry.
@@ -1590,7 +1602,7 @@ Rectangle {
 
  Item {anchors.fill:parent;clip:true
   Rectangle {anchors.fill:parent;color:mediaPage?app.playerBase:app.baseInk}
-  Image {id:atmosphere;objectName:"CloudAtmosphere";anchors.fill:parent;source:visible&&(!app.mediaPage||!app.playerBoundedArt)?art(backgroundId):"";sourceSize.width:8;sourceSize.height:8;fillMode:Image.PreserveAspectCrop;smooth:true;asynchronous:true;opacity:0.7;onStatusChanged:if(status===Image.Error&&backgroundId===song.id)artDecodeError()}
+  Image {id:atmosphere;objectName:"CloudAtmosphere";anchors.fill:parent;source:visible&&(!app.mediaPage||!app.playerBoundedArt)?(backgroundId===song.id&&app.playerArtURL?app.playerArtURL:art(backgroundId)):"";sourceSize.width:8;sourceSize.height:8;fillMode:Image.PreserveAspectCrop;smooth:true;asynchronous:true;opacity:0.7;onStatusChanged:if(status===Image.Error&&backgroundId===song.id)artDecodeError()}
   Rectangle {anchors.fill:parent;color:mediaPage?"#30191919":"#a015131f"}
   Rectangle {anchors.fill:parent;color:mediaTint;opacity:mediaPage&&!app.playerBoundedArt?0.72:0}
  }
@@ -1621,7 +1633,7 @@ Rectangle {
   // A catalog list can make boundedArtwork true while a network song is
   // playing; the active song must still show its own cover in that state.
   readonly property string targetArt:app.visible&&app.mediaPage&&app.playerBoundedArt&&!app.analysisOpen&&
-       app.song.id?app.art(app.song.id):""
+       app.song.id?(app.playerArtURL||app.art(app.song.id)):""
   property int pressure:2
   property int decodePixels:0
   property int generation:0
@@ -1646,7 +1658,7 @@ Rectangle {
   Timer {interval:1400;running:!!catalogCover.targetArt;repeat:true;onTriggered:catalogCover.checkHealth()}
   sourceSize:Qt.size(decodePixels||(app.localMedia?720:360),decodePixels||(app.localMedia?720:360))
   source:targetArt
-  onStatusChanged:{if(status===Image.Error&&targetArt)app.artDecodeError();if(status===Image.Ready&&source)coverPosition.heldArt=source}
+  onStatusChanged:{if(status===Image.Ready&&source){coverPosition.heldArt=source;if(!app.playerArtURL)app.playerArtURL=String(source);}if(status===Image.Error&&targetArt)app.artDecodeError();}
  }
  // While the next track's cover is downloading, keep the last ready cover
  // (and its GPU wash) on screen. This is only a small 240/360px fallback.
@@ -1720,14 +1732,14 @@ Rectangle {
   opacity:coverPosition.jacketOpacity
   transformOrigin:Item.TopLeft;scale:52/480+(1-52/480)*playerReveal
   // Retain the previous cover until the next Canvas image is loaded.
-  property string artwork:art(song.id)
+  property string artwork:app.playerArtURL||art(song.id)
   property string displayedArtwork:""
   property string sampledArtwork:""
   function refreshCover(){if(!app.canvasAttached(coverFade))return;if(!artwork){requestPaint();return;}if(isImageLoaded(artwork)){if(displayedArtwork&&displayedArtwork!==artwork)unloadImage(displayedArtwork);displayedArtwork=artwork;requestPaint();return;}if(!isImageLoading(artwork))loadImage(artwork);}
   onArtworkChanged:refreshCover()
   onAvailableChanged:if(available)refreshCover()
   onVisibleChanged:if(visible)refreshCover()
-  onImageLoaded:{if(app.canvasAttached(coverFade)){if(artwork&&isImageLoaded(artwork)){if(displayedArtwork&&displayedArtwork!==artwork)unloadImage(displayedArtwork);displayedArtwork=artwork;}else if(artwork&&isImageError(artwork))artDecodeError();requestPaint();}}
+  onImageLoaded:{if(app.canvasAttached(coverFade)){if(artwork&&isImageLoaded(artwork)){if(displayedArtwork&&displayedArtwork!==artwork)unloadImage(displayedArtwork);displayedArtwork=artwork;if(!app.playerArtURL)app.playerArtURL=artwork;}else if(artwork&&isImageError(artwork))artDecodeError();requestPaint();}}
   onPaint:{var c=app.paintContext(coverFade);if(!c)return;c.reset();c.clearRect(0,0,width,height);var shown=(artwork&&isImageLoaded(artwork))?artwork:displayedArtwork;if(!shown||!isImageLoaded(shown))return;
    // Sample only when the album changes, never during a drag or playback tick.
    // A dominant chromatic cluster avoids turning red portrait covers into grey.
@@ -3158,7 +3170,7 @@ Rectangle {
   opacity:coverMode?1:0
   Behavior on opacity {NumberAnimation {duration:160}}
   Item {id:fullJacketSlot;width:480;height:480;anchors.centerIn:parent}
-  Image {id:fullArt;objectName:"CloudFullArt";anchors.fill:parent;cache:false;source:visible&&!app.playerBoundedArt?art(song.id):"";fillMode:Image.PreserveAspectFit;asynchronous:true;sourceSize.width:360;sourceSize.height:360;opacity:status===Image.Ready?1:0}
+  Image {id:fullArt;objectName:"CloudFullArt";anchors.fill:parent;cache:false;source:visible&&!app.playerBoundedArt?(app.playerArtURL||app.art(song.id)):"";fillMode:Image.PreserveAspectFit;asynchronous:true;sourceSize.width:360;sourceSize.height:360;opacity:status===Image.Ready?1:0;onStatusChanged:if(status===Image.Ready&&source&&!app.playerArtURL)app.playerArtURL=String(source)}
   readonly property int jacketStatus:app.playerBoundedArt?catalogCover.status:fullArt.status
   Text {font.family:app.uiFont;anchors.centerIn:parent;visible:coverView.jacketStatus!==Image.Ready;text:sessionData.artState==="failed"?"封面暂不可用":app.playerBoundedArt&&catalogCover.pressure===2&&!catalogCover.checking?"等待封面加载条件":"正在加载封面";color:secondary;font.pixelSize:24}
   MouseArea {anchors.fill:parent;onClicked:app.coverMode=false}
