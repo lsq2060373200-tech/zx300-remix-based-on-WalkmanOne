@@ -3029,7 +3029,6 @@ Rectangle {
   Image {objectName:"CloudMiniArt";x:14;y:10;width:52;height:52;rotation:-7;cache:false
    source:visible&&(!results.indexed||results.coversAllowed)?art(app.miniArtKey):""
    fillMode:Image.PreserveAspectCrop;asynchronous:true;sourceSize.width:48;sourceSize.height:48}
-  Timer {interval:900;repeat:true;running:parent.visible&&app.visible&&!!app.api&&app.networkConnected&&!!app.miniAlbumKey&&!app.thumbnailVersion(app.miniAlbumKey);onTriggered:app.fetchThumbnailKey(app.miniAlbumKey,Date.now(),false)}
   Text {font.family:app.uiFont;x:80;y:13;width:245;text:song.name||"未知歌曲";textFormat:Text.PlainText;color:primary;font.pixelSize:21;elide:Text.ElideRight}
   Text {font.family:app.uiFont;x:80;y:42;width:245;textFormat:Text.PlainText;text:(song.artist||"")+(song.album?" · "+song.album:"")+(player.offline?" · 离线":"");color:secondary;font.pixelSize:17;elide:Text.ElideRight}
   MouseArea {x:0;y:0;width:340;height:64;onClicked:openFromCapsule()}
