@@ -381,7 +381,7 @@ static bool native_action(cJSON*j){
  if(!strcmp(cmd,"art")){
   if(strcmp(arg,nstr(native_song(),"id"))||!native_id(arg))return false;
   bool bad=cJSON_IsTrue(cJSON_GetObjectItemCaseSensitive(j,"bad"));
-  if(bad&&native.art_ready){char file[160];snprintf(file,sizeof(file),NCACHE "/%s.jpg",arg);unlink(file);native.art_ready=false;native.art_retry_at=0;}
+  if(bad&&native.art_ready){char file[160];snprintf(file,sizeof(file),NCACHE "/%s.jpg",native_art_key());unlink(file);native.art_ready=false;native.art_retry_at=0;}
   if(!bad&&native.art_attempts>=3&&!native.jobs[1].pid&&now()-native.art_last_attempt>=5000){native.art_attempts=0;native.art_retry_at=0;}
   native_art_start();return true;
  }

@@ -519,13 +519,16 @@ Rectangle {
  property string uiFont:completeFont.status===FontLoader.Ready?completeFont.name:deviceFont()
  property var song: sessionData.player && sessionData.player.song ? sessionData.player.song : ({id:"",name:"尚未播放",artist:"选择一首歌曲",duration:0})
  property string playerArtAlbum:""
+ property string playerArtKey:""
  property string playerArtURL:""
  function syncPlayerArt(){
   var id=song&&song.id?String(song.id):"";
-  if(!id){playerArtAlbum="";playerArtURL="";return;}
+  if(!id){playerArtAlbum="";playerArtKey="";playerArtURL="";return;}
   var aid=song.albumId===undefined||song.albumId===null?"":String(song.albumId);
-  if(playerArtURL&&aid&&aid!=="0"&&aid===playerArtAlbum)return;
-  playerArtAlbum=aid;playerArtURL="";
+  var local=song.localPath?String(song.localPath):"";
+  var key=!local&&aid&&aid!=="0"&&/^\d+$/.test(aid)?"f"+aid:id;
+  if(playerArtURL&&key===playerArtKey&&((aid&&aid!=="0")||id===String(song.id)))return;
+  playerArtAlbum=aid;playerArtKey=key;playerArtURL="";
  }
  onSongChanged:syncPlayerArt()
  onApiChanged:if(!playerArtURL)syncPlayerArt()
@@ -1119,7 +1122,7 @@ Rectangle {
  function back(){if(forgetTarget){forgetTarget=null;return;}if(waveWide){waveView.item.wide=false;return;}if(cachePrompt){cachePrompt=null;return;}if(selectingCache){exitCacheSelection();return;}if(analysisOpen){analyzerLoader.item.closeView();return;}if(playerMenu){playerMenu=false;return;}if(clearCacheConfirm){clearCacheConfirm=false;return;}if(page==="list"&&localAlbumOpen){closeLocalAlbum();return;}if(coverMode){coverMode=false;return;}keyboard=false;if(pageJumpMode)closePageJump();wifiPasswordMode=false;wifiPasswordText="";wifiTarget="";editor.text=searchText.text;modal=false;loginPolling=false;if(history.length){var h=history.slice(),last=h.pop();history=h;waveStartIndex=last.waveIndex||0;page=last.page;pageTitle=last.title;rows=last.rows;listing=last.listing;offset=last.offset;total=last.total;activeSearchQuery=last.searchQuery||"";playlistId=last.playlistId;if(cachedList&&last.scroll)results.contentY=results.originY+last.scroll;}else{page="home";pageTitle="网易云音乐";}motion=-1;transition.restart();}
  function chooseTab(t){playerMenu=false;clearCacheConfirm=false;coverMode=false;tab=t;history=[];keyboard=false;if(pageJumpMode)closePageJump();loginPolling=false;notice="";rows=[];total=0;offset=0;page=["home","search","library","settings"][t];pageTitle=["网易云音乐","搜索","我的音乐","设置"][t];motion=1;transition.restart();if(t===2&&networkConnected&&!clockNeedsSync&&!pending&&!sessionData.busy&&sessionData.savedAccount!==false&&!sessionData.accountExpired){wantAccount();restoreSession(sessionData,false);}}
  function time(ms){var s=Math.max(0,Math.floor((ms||0)/1000));return Math.floor(s/60)+":"+(s%60<10?"0":"")+(s%60);}
- function artVersion(id){return String(id)===String(song.id)?sessionData.artRevision||0:thumbnailVersion(id);}
+ function artVersion(id){return (String(id)===String(song.id)||String(id)===playerArtKey)?sessionData.artRevision||0:thumbnailVersion(id);}
  function art(id){return id && api ? api+"art/"+id+"?v="+artVersion(id)+"r"+(imageRetries[id]||0) : "";}
  function coverKey(track){
   if(!track||track.id===undefined||track.id===null||String(track.id)==="")return "";
@@ -1602,7 +1605,7 @@ Rectangle {
 
  Item {anchors.fill:parent;clip:true
   Rectangle {anchors.fill:parent;color:mediaPage?app.playerBase:app.baseInk}
-  Image {id:atmosphere;objectName:"CloudAtmosphere";anchors.fill:parent;source:visible&&(!app.mediaPage||!app.playerBoundedArt)?(backgroundId===song.id&&app.playerArtURL?app.playerArtURL:art(backgroundId)):"";sourceSize.width:8;sourceSize.height:8;fillMode:Image.PreserveAspectCrop;smooth:true;asynchronous:true;opacity:0.7;onStatusChanged:if(status===Image.Error&&backgroundId===song.id)artDecodeError()}
+  Image {id:atmosphere;objectName:"CloudAtmosphere";anchors.fill:parent;source:visible&&(!app.mediaPage||!app.playerBoundedArt)?(backgroundId===song.id?(app.playerArtURL||art(app.playerArtKey)):art(backgroundId)):"";sourceSize.width:8;sourceSize.height:8;fillMode:Image.PreserveAspectCrop;smooth:true;asynchronous:true;opacity:0.7;onStatusChanged:if(status===Image.Error&&backgroundId===song.id)artDecodeError()}
   Rectangle {anchors.fill:parent;color:mediaPage?"#30191919":"#a015131f"}
   Rectangle {anchors.fill:parent;color:mediaTint;opacity:mediaPage&&!app.playerBoundedArt?0.72:0}
  }
@@ -1633,7 +1636,7 @@ Rectangle {
   // A catalog list can make boundedArtwork true while a network song is
   // playing; the active song must still show its own cover in that state.
   readonly property string targetArt:app.visible&&app.mediaPage&&app.playerBoundedArt&&!app.analysisOpen&&
-       app.song.id?(app.playerArtURL||app.art(app.song.id)):""
+       app.song.id?(app.playerArtURL||app.art(app.playerArtKey)):""
   property int pressure:2
   property int decodePixels:0
   property int generation:0
@@ -1732,7 +1735,7 @@ Rectangle {
   opacity:coverPosition.jacketOpacity
   transformOrigin:Item.TopLeft;scale:52/480+(1-52/480)*playerReveal
   // Retain the previous cover until the next Canvas image is loaded.
-  property string artwork:app.playerArtURL||art(song.id)
+  property string artwork:app.playerArtURL||art(app.playerArtKey)
   property string displayedArtwork:""
   property string sampledArtwork:""
   function refreshCover(){if(!app.canvasAttached(coverFade))return;if(!artwork){requestPaint();return;}if(isImageLoaded(artwork)){if(displayedArtwork&&displayedArtwork!==artwork)unloadImage(displayedArtwork);displayedArtwork=artwork;requestPaint();return;}if(!isImageLoading(artwork))loadImage(artwork);}
@@ -3170,7 +3173,7 @@ Rectangle {
   opacity:coverMode?1:0
   Behavior on opacity {NumberAnimation {duration:160}}
   Item {id:fullJacketSlot;width:480;height:480;anchors.centerIn:parent}
-  Image {id:fullArt;objectName:"CloudFullArt";anchors.fill:parent;cache:false;source:visible&&!app.playerBoundedArt?(app.playerArtURL||app.art(song.id)):"";fillMode:Image.PreserveAspectFit;asynchronous:true;sourceSize.width:360;sourceSize.height:360;opacity:status===Image.Ready?1:0;onStatusChanged:if(status===Image.Ready&&source&&!app.playerArtURL)app.playerArtURL=String(source)}
+  Image {id:fullArt;objectName:"CloudFullArt";anchors.fill:parent;cache:false;source:visible&&!app.playerBoundedArt?(app.playerArtURL||app.art(app.playerArtKey)):"";fillMode:Image.PreserveAspectFit;asynchronous:true;sourceSize.width:360;sourceSize.height:360;opacity:status===Image.Ready?1:0;onStatusChanged:if(status===Image.Ready&&source&&!app.playerArtURL)app.playerArtURL=String(source)}
   readonly property int jacketStatus:app.playerBoundedArt?catalogCover.status:fullArt.status
   Text {font.family:app.uiFont;anchors.centerIn:parent;visible:coverView.jacketStatus!==Image.Ready;text:sessionData.artState==="failed"?"封面暂不可用":app.playerBoundedArt&&catalogCover.pressure===2&&!catalogCover.checking?"等待封面加载条件":"正在加载封面";color:secondary;font.pixelSize:24}
   MouseArea {anchors.fill:parent;onClicked:app.coverMode=false}

@@ -378,8 +378,8 @@ static const char *cover_url(cJSON *song) {
 }
 static int artwork(const char *id) {
     if(!artwork_key_valid(id))return 0;
-    int album=id[0]=='a',songthumb=id[0]=='s',playlist=id[0]=='p',thumb=album||songthumb||playlist;
-    const char *songid=thumb?id+1:id;
+    int album_lower=id[0]=='a',album_full=id[0]=='f',album=album_lower||album_full,songthumb=id[0]=='s',playlist=id[0]=='p',thumb=album_lower||songthumb||playlist;
+    const char *songid=(album_full||thumb)?id+1:id;
     char path[256],buf[16384],cover[2048]={0};
     snprintf(path,sizeof(path),CACHE "/%s.jpg",id);
     int fd=artwork_open(path,NULL,NULL);

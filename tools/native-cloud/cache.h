@@ -49,9 +49,25 @@ static void cache_song_tags(struct song_tags *t,const char *id,const cJSON *song
   }
   close(fd);
  }
- tag_collect(t,id,song,detail);cJSON_Delete(detail);
+ tag_collect(t,id,song,detail);
 char cover[512];snprintf(cover,sizeof(cover),NCACHE "/%s.jpg",id);
+if(access(cover,R_OK)!=0){
+ const char *album=NULL;
+ cJSON *a=cJSON_GetObjectItemCaseSensitive(song,"albumId");
+ if(cJSON_IsString(a))album=a->valuestring;
+ if((!album||!*album)&&detail){
+  cJSON *al=cJSON_GetObjectItemCaseSensitive(detail,"al");
+  cJSON *ai=al?cJSON_GetObjectItemCaseSensitive(al,"id"):NULL;
+  static char album_buf[24];
+  if(cJSON_IsNumber(ai)&&ai->valuedouble>0&&ai->valuedouble<=999999999999999.0){
+   snprintf(album_buf,sizeof(album_buf),"%.0f",ai->valuedouble);album=album_buf;
+  }
+ }
+ if(album&&*album&&strlen(album)<=18&&strspn(album,"0123456789")==strlen(album))
+  snprintf(cover,sizeof(cover),NCACHE "/f%s.jpg",album);
+}
 if(access(cover,R_OK)==0)snprintf(t->cover_path,sizeof(t->cover_path),"%s",cover);
+cJSON_Delete(detail);
 }
 #endif
 /* Run in a worker. The source fd stays valid if playback unlinks its stream. */

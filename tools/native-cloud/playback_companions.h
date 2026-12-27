@@ -57,10 +57,12 @@ static uint64_t native_art_retry_at(bool spawn_failure){
 }
 static bool native_art_start(void){
  const char*id=nstr(native_song(),"id");
+ char artkey[24];native_art_key_for(native_song(),artkey,sizeof(artkey));
  if(native_song_local())return false;
- if(!native.active||!native_id(id)||native.jobs[1].pid||native.art_attempts>=3||native.art_ready)return false;
+ if(!native.active||!native_id(id)||!artwork_key_valid(artkey)||native.jobs[1].pid||native.art_attempts>=3||native.art_ready)return false;
+ bool shared=artkey[0]=='f';
 #ifdef NETEASE_KEEP_SONGS
- if(media_waiting(id,MEDIA_ART)||native_memory_busy())return false;
+ if((!shared&&media_waiting(id,MEDIA_ART))||native_memory_busy())return false;
  if(native.offline_only){
   char net[64];native_line("/tmp/zx300-pan-r22/status",net,sizeof(net));
   if(strcmp(net,"connected"))return false;
@@ -71,7 +73,7 @@ static bool native_art_start(void){
  /* Online requests already wait for the shared worker below. If a cached
   * track needs a repair, join its existing media queue instead of racing. */
  if(native.offline&&(media.pid||native.jobs[4].pid)){
-  media_offer(id,MEDIA_PLAY);return false;
+  if(!shared)media_offer(id,MEDIA_PLAY);return false;
  }
  /* UI retries and the service retry timer must obey the same admission rule. */
  if(!native.offline&&!native_companion_ready()){
@@ -81,7 +83,7 @@ static bool native_art_start(void){
  companion.art=false;
 #endif
  native.art_attempts++;native.art_retry_at=0;native.art_last_attempt=now();
- bool ok=native_job_start(1,"art","ui-art",id,false);
+ bool ok=native_job_start(1,"art","ui-art",artkey,false);
  if(!ok)native.art_retry_at=native_art_retry_at(true);
  return ok;
 }

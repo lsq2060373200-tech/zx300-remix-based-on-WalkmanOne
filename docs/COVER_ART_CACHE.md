@@ -32,5 +32,6 @@
 
 - `daily`、`playlist`、`album`、`favorites`、`search` 这些实时歌曲列表以及播放队列优先使用 `a<专辑 ID>` 键，只请求/缓存一个 240×240 专辑封面（`NCACHE/a<专辑 ID>.jpg`），同一专辑的多首歌共享。播放页和全屏封面继续使用数字歌曲 ID 与 `480y480`。
 - 列表键由 `NativeCloud.qml` 的 `coverKey()` 根据页面和专辑 ID 生成；`flow`/队列也优先复用专辑键。无专辑 ID、或离线且专辑缩略图尚未缓存时回退旧 `s<歌曲 ID>`/数字键，本地音乐和已下载列表保留本地封面。
-- 播放页同专辑连续切歌：QML 记住已 Ready 的完整封面 URL，`onSongChanged` 在同一 `albumId` 下不再换图；launcher 在切歌时发现相同 `albumId` 后，把旧 `<歌曲ID>.jpg` 复制为新的 `<歌曲ID>.jpg`，并保持 `artState=ready`，避免重新下载和解码。切换专辑、没有专辑 ID 或复制失败时正常加载新封面。
+- 播放页同专辑连续切歌：播放页/全屏/背景统一用 `f<专辑ID>` 键（480px），与列表 240px 的 `a<专辑ID>` 分开；SD 卡不区分大小写，故不使用会与 `a` 冲突的 `A`。同一个 `f` 文件只下载一次，同专辑切歌时 launcher 保留 `artState=ready` 且不递增 `artRevision`，QML 不换封面 URL、不重新解码；不再按歌曲 ID 复制完整封面。换专辑、没有专辑 ID 时回退歌曲 ID 的原有逻辑。
+- 下载写标签时，`cache_song_tags` 先找 `<歌曲ID>.jpg`；没有时按 `albumId` 回退 `f<专辑ID>.jpg`。因此选择下载的歌曲仍会把封面写入 MP3 的 APIC 或 FLAC 的 PICTURE，播放页使用共享 `f` 键不影响内嵌封面。
 - 专辑列表键仍是 `a<专辑 ID>`，只请求 240y240；两套键都由本机服务 `art/` 路由校验。

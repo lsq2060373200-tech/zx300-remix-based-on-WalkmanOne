@@ -16,7 +16,7 @@ static struct playback_service_state {
  uint64_t pipe_error_at;
  unsigned pause_generation;uint64_t pause_deadline;
  char stream_path[512],message[180];
- unsigned revision,art_revision,lyric_revision,volume_revision,art_attempts;uint64_t art_retry_at,art_last_attempt;bool art_ready;char art_album[24];char kind[24],result[131072],lrc[65536];
+ unsigned revision,art_revision,lyric_revision,volume_revision,art_attempts;uint64_t art_retry_at,art_last_attempt;bool art_ready;char art_key[24];char kind[24],result[131072],lrc[65536];
  char qr_bits[12000];int qr_size;unsigned elapsed,received,total,source_rate,source_bits,source_channels,output_bits;
  unsigned pcm_buffer_ms,pcm_xruns,pcm_suspends,pcm_latency;
  bool pcm4_open,pcm4_restore_idle,pcm4_stalled,jack_lost;
