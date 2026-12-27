@@ -464,8 +464,10 @@ static bool native_thumbnail(const char*id){
   char file[160];snprintf(file,sizeof(file),NCACHE "/%s.jpg",id);
   int fd=artwork_open(file,NULL,NULL);
   if(fd>=0){close(fd);media_notify(id,MEDIA_ART);return true;}
-  if(media_thumbnail_busy())return false;
-  if(media_thumbnail_deferred())return false;
+  /* List thumbnails use the C-only scheduler: only the shared busy/radio
+   * gates apply. Keep the Rust memory pressure and thumb delay gates for
+   * the current player's art below, not for browsing rows. */
+  if(media_thumbnail_busy_base())return false;
  }else{
   if(media_thumbnail_busy())return false;
   if(media_cover(id)){media_notify(id,MEDIA_ART);return true;}

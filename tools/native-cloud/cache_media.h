@@ -90,9 +90,12 @@ static bool media_audio_busy(void){
     return native.waiting||native.buffering||native.stream.pid||native.prefetch.pid||
            native.download_recovering||native.output_resume||native.jobs[0].pid;
 }
-static bool media_thumbnail_busy(void){
+static bool media_thumbnail_busy_base(void){
     return native.jobs[4].pid||native.jobs[1].pid||native.jobs[2].pid||media.count||
-           native.clearing||media_audio_busy()||native_memory_busy();
+           native.clearing||media_audio_busy();
+}
+static bool media_thumbnail_busy(void){
+    return media_thumbnail_busy_base()||native_memory_busy();
 }
 /* Called after media_thumbnail_busy has refreshed the shared sample. A
  * local hit needs no downloader, and is never subject to this timer. */
