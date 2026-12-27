@@ -940,7 +940,7 @@ Rectangle {
   request("POST","open",{},function(code){
    opening=false;
    if(code!==202){notice="请先暂停 Sony 播放，再打开网易云音乐";return;}
-   page="home";pageTitle="网易云音乐";history=[];notice="";networkReturnPending=false;
+   page="home";pageTitle="网易云音乐";tab=0;history=[];notice="";networkReturnPending=false;
    closePageLoad();
    resetPoll();firstStatus=true;seen=-1;lyricSeen=-1;loginPolling=false;loginState=0;
    restorePending=true;restoreAttempts=0;restoreAfter=0;
@@ -1899,8 +1899,8 @@ Rectangle {
  MouseArea {anchors.fill:parent;onClicked:{}}
  // Navigation lives above content; no live blur or full-screen offscreen textures.
  Item {id:nav;visible:!app.waveWide;x:12;y:10;width:456;height:64;z:5
-  Loader {objectName:"CloudNavBack";x:0;y:8;width:48;height:48;sourceComponent:glyph;property string symbol:history.length?(fullscreen?"down":"back"):"close";MouseArea {anchors.fill:parent;onClicked:history.length?back():closeApp()}}
-  Text {objectName:"CloudNavTitle";font.family:app.uiFont;x:58;y:0;width:258;height:64;verticalAlignment:Text.AlignVCenter;visible:!mediaPage;text:page==="home"?"网易云音乐":pageTitle;color:primary;font.pixelSize:app.titleType;font.bold:true;elide:Text.ElideRight}
+  Loader {objectName:"CloudNavBack";visible:history.length>0;x:0;y:8;width:48;height:48;sourceComponent:glyph;property string symbol:fullscreen?"down":"back";MouseArea {anchors.fill:parent;onClicked:if(history.length)back()}}
+  Text {objectName:"CloudNavTitle";font.family:app.uiFont;x:history.length>0?58:18;y:0;width:history.length>0?258:298;height:64;verticalAlignment:Text.AlignVCenter;visible:!mediaPage;text:page==="home"?"网易云音乐":pageTitle;color:primary;font.pixelSize:app.titleType;font.bold:true;elide:Text.ElideRight}
   // Always-on frosted status dock at the top right. Tapping it expands the
   // dark frosted volume panel; the old nav output/cache icons were removed.
   Rectangle {id:volumeDock;objectName:"ZX300VolumeDock";x:336;y:14;width:128;height:52;z:6;radius:26;color:"#3d000000";border.width:1;border.color:"#33ffffff";visible:app.visible&&!app.waveWide&&!app.volumeVisible
