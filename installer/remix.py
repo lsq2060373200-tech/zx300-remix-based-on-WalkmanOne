@@ -22,7 +22,7 @@ PROBE_SHA256 = {
 REQUIRED = {
  '/system/vendor/sony/plugins/platforms/libqeglfs.so': '3940ef4396467148d5f10f9ae6ae083e1d77d3d66c568ef9bb52cb94878a08f7',
  BASE + '/libremix_qml_probe.so': '77f124c509bd32927cfec5330eebfaac03357b8b7361a1ce7031bc61d48bd538',
- BASE + '/launcher': 'a044a06b1a72f51e62d26283963b15d4efc582f756ccc4f296cefae57e654b4a',
+ BASE + '/launcher': '00eb9b034e260b9f2197ff747a42b218080965af33c2129aca27088d1f6090db',
  BASE + '/network/cloud-player': '8ecccd1a8a3234fb10d10c262f9033f81f3ace46e459eb46131eb47c7d9a35b7',
 }
 B = '/system/xbin/busybox'

@@ -13,23 +13,35 @@ pub struct Budget {
     pub spacing_ms: u32,
 }
 
-// On ZX300 the QML host and its decoded artwork share the Sony process.
-// Keep margin before the observed ~222 MiB RSS crash. RSS alone cannot tell
-// us how much is reclaimable, so use it to reduce the budget, not lock out
-// covers indefinitely on a device with ample free RAM.
+fn budget(level: u32) -> Budget {
+    match level {
+        0 => Budget { level: 0, radius: 3, row_px: 96, player_px: 240, spacing_ms: 68 },
+        1 => Budget { level: 1, radius: 1, row_px: 80, player_px: 240, spacing_ms: 120 },
+        _ => Budget { level: 2, radius: 0, row_px: 0, player_px: 0, spacing_ms: 180 },
+    }
+}
+
+// Match the C-only analyzer's pressure thresholds exactly: stop at 22 MiB
+// (32 MiB when already stopped), reduce at 36 MiB (46 MiB when already
+// reduced). RSS is intentionally not an earlier trigger; QML keeps the
+// online player at 360px at level 0 and 240px at level 1, as it did for the
+// C-only pressure field. A missing sample keeps the previous level, matching
+// az_pressure() instead of forcing covers off.
 #[no_mangle]
-pub extern "C" fn zx_cover_budget(available_kib: i32, rss_kib: u32, previous: u32) -> Budget {
-    let rss = rss_kib / 1024;
-    let stop = if previous == 2 { 38 } else { 26 };
-    let reduce = if previous == 0 { 42 } else { 54 };
-    if available_kib < stop * MIB ||
-        (rss >= 206 && available_kib < if previous == 2 { 54 * MIB } else { 44 * MIB }) {
-        return Budget { level: 2, radius: 0, row_px: 0, player_px: 0, spacing_ms: 180 };
+pub extern "C" fn zx_cover_budget(available_kib: i32, _rss_kib: u32, previous: u32) -> Budget {
+    let previous = previous.min(2);
+    if available_kib < 0 {
+        return budget(previous);
     }
-    if available_kib < reduce * MIB || rss >= if previous == 0 { 178 } else { 164 } {
-        return Budget { level: 1, radius: 1, row_px: 80, player_px: 240, spacing_ms: 120 };
+    let stop = if previous == 2 { 32 } else { 22 };
+    let reduce = if previous == 0 { 36 } else { 46 };
+    if available_kib < stop * MIB {
+        return budget(2);
     }
-    Budget { level: 0, radius: 3, row_px: 96, player_px: 240, spacing_ms: 68 }
+    if available_kib < reduce * MIB {
+        return budget(1);
+    }
+    budget(0)
 }
 
 #[cfg(test)]
@@ -41,15 +53,15 @@ mod tests {
         let avail = 18276 + (3372 - 216 - 304) * 3 / 4;
         let b = zx_cover_budget(avail, 226828, 0);
         assert_eq!((b.level, b.row_px, b.player_px), (2, 0, 0));
-        assert_eq!(zx_cover_budget(-1, 0, 0).level, 2);
-        assert_eq!(zx_cover_budget(39 * MIB, 211 * 1024, 1).level, 2);
-        assert_eq!(zx_cover_budget(66 * MIB, 211 * 1024, 2).level, 1);
+        assert_eq!(zx_cover_budget(-1, 0, 0).level, 0);
+        assert_eq!(zx_cover_budget(39 * MIB, 211 * 1024, 1).level, 1);
+        assert_eq!(zx_cover_budget(66 * MIB, 211 * 1024, 2).level, 0);
     }
 
     #[test]
     fn recovery_hysteresis_and_bounded_decode() {
         let mut previous = 0;
-        for (avail, expected) in [(64,0),(41,1),(43,1),(25,2),(27,2),(37,2),(39,1),(50,1),(56,0)] {
+        for (avail, expected) in [(64,0),(41,0),(43,0),(25,1),(27,1),(37,1),(39,1),(50,0),(56,0)] {
             let b = zx_cover_budget(avail * MIB, 0, previous);
             assert_eq!(b.level, expected);
             previous = b.level;
@@ -57,8 +69,18 @@ mod tests {
             assert!(7 * b.row_px * b.row_px * 4 <= 448 * 1024);
             assert!(b.player_px <= 240);
         }
-        assert_eq!(zx_cover_budget(80 * MIB, 185 * 1024, 0).level, 1);
-        assert_eq!(zx_cover_budget(80 * MIB, 170 * 1024, 1).level, 1);
+        assert_eq!(zx_cover_budget(20 * MIB, 0, 2).level, 2);
+        assert_eq!(zx_cover_budget(33 * MIB, 0, 2).level, 1);
+        assert_eq!(zx_cover_budget(47 * MIB, 0, 2).level, 0);
+        assert_eq!(zx_cover_budget(36 * MIB, 0, 0).level, 0);
+    }
+
+    #[test]
+    fn rss_does_not_lower_the_c_only_thresholds() {
+        assert_eq!(zx_cover_budget(80 * MIB, 185 * 1024, 0).level, 0);
+        assert_eq!(zx_cover_budget(80 * MIB, 170 * 1024, 1).level, 0);
         assert_eq!(zx_cover_budget(80 * MIB, 160 * 1024, 1).level, 0);
+        assert_eq!(zx_cover_budget(-1, 226828, 2).level, 2);
+        assert_eq!(zx_cover_budget(-1, 226828, 1).level, 1);
     }
 }
