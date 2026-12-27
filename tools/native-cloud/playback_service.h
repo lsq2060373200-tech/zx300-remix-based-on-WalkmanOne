@@ -295,6 +295,31 @@ static void native_cancel_auto_cache(void){
   kill(cache_saves[i].pid,SIGTERM);
  }
 }
+/* Normal track changes retire the current path in native_stop_audio(). A
+ * failed switch, an interrupted prefetch, or a killed process can still leave
+ * stream-* files behind. Once the new decoder is confirmed, remove every
+ * stream-* file that is neither current, prefetched, nor being saved. */
+static bool native_stream_prune_pending;
+static bool native_stream_keep(const char *name){
+ const char *paths[4]={native.stream_path,native.prefetch_path,
+  cache_saves[0].pid>0?cache_saves[0].path:"",
+  cache_saves[1].pid>0?cache_saves[1].path:""};
+ for(unsigned i=0;i<sizeof(paths)/sizeof(*paths);i++){
+  if(!*paths[i])continue;
+  const char *base=strrchr(paths[i],'/');base=base?base+1:paths[i];
+  if(!strncmp(name,base,strlen(base)))return true;
+ }
+ return false;
+}
+static void native_prune_streams(void){
+ DIR*d=opendir(NCACHE);if(!d)return;
+ struct dirent*e;char path[560];
+ while((e=readdir(d))){
+  if(strncmp(e->d_name,"stream-",7)||native_stream_keep(e->d_name))continue;
+  snprintf(path,sizeof(path),"%s/%s",NCACHE,e->d_name);unlink(path);
+ }
+ closedir(d);
+}
 static void native_hold_stream(bool hold){
  if(native.stream.pid>0)kill(native.stream.pid,hold?SIGSTOP:SIGCONT);
 }
@@ -475,6 +500,7 @@ static void native_play(int index){
 #endif
  for(int i=1;i<=3;i++)native_cancel(&native.jobs[i].pid);
  native_stop_audio();native.index=index;native.elapsed=native.received=native.total=0;native.source_rate=native.source_bits=native.source_channels=native.output_bits=0;native.ended=false;native.liked=false;native.lrc[0]=0;native.lyric_revision++;
+ native_stream_prune_pending=true;
  native.message[0]=0;
  const char*local=nstr(cJSON_GetArrayItem(native.queue,index),"localPath");
  bool local_track=*local;
@@ -776,6 +802,11 @@ static void native_tick(void){
   if(!native.clearing&&!strcmp(native.jobs[1].arg,nstr(native_song(),"id")))native_art_start();
  }
  native_playback_tick();
+ if(native_stream_prune_pending&&native.active&&native.player>0&&!native.waiting&&
+    !native.stream_failed&&!native.output_resume&&!native.download_recovering&&
+    !cache_saves[0].pid&&!cache_saves[1].pid){
+  native_prune_streams();native_stream_prune_pending=false;
+ }
 #ifdef NETEASE_KEEP_SONGS
  native_companion_tick();
  /* Keep reaping an existing background worker, but don't start a second
