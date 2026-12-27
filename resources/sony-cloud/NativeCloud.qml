@@ -786,8 +786,11 @@ Rectangle {
    if(!q.length){notice="播放队列为空";return;}
    go("flow","封面浏览",q,player.offlineOnly?"cached":"queue",player.index);
   }else if(listing==="playlists")notice="请先打开一个歌单";
-  else if(rows.length)go("flow","封面浏览",rows,listing,0);
-  else notice="暂无可浏览的歌曲";
+  else {
+   var flowRows=(listing==="cached"&&!cachedAlbumOpen&&cachedHasGroups)?cachedFlatTracks():rows;
+   if(flowRows.length)go("flow","封面浏览",flowRows,listing,0);
+   else notice="暂无可浏览的歌曲";
+  }
  }
  function playFlow(i){
   if(i<0||i>=rows.length||catalogJob)return;
@@ -1125,7 +1128,7 @@ Rectangle {
   page=p;pageTitle=title;keyboard=false;if(pageJumpMode)closePageJump();notice="";motion=1;
   if(mediaPage)transition.stop();else transition.restart();
  }
- function back(){if(forgetTarget){forgetTarget=null;return;}if(waveWide){waveView.item.wide=false;return;}if(cachePrompt){cachePrompt=null;return;}if(selectingCache){exitCacheSelection();return;}if(analysisOpen){analyzerLoader.item.closeView();return;}if(playerMenu){playerMenu=false;return;}if(clearCacheConfirm){clearCacheConfirm=false;return;}if(page==="list"&&localAlbumOpen){closeLocalAlbum();return;}if(coverMode){coverMode=false;return;}keyboard=false;if(pageJumpMode)closePageJump();wifiPasswordMode=false;wifiPasswordText="";wifiTarget="";editor.text=searchText.text;modal=false;loginPolling=false;if(history.length){var h=history.slice(),last=h.pop();history=h;waveStartIndex=last.waveIndex||0;page=last.page;pageTitle=last.title;rows=last.rows;listing=last.listing;offset=last.offset;total=last.total;activeSearchQuery=last.searchQuery||"";playlistId=last.playlistId;if(cachedList&&last.scroll)results.contentY=results.originY+last.scroll;}else{page="home";pageTitle="网易云音乐";}motion=-1;transition.restart();}
+ function back(){if(forgetTarget){forgetTarget=null;return;}if(waveWide){waveView.item.wide=false;return;}if(cachePrompt){cachePrompt=null;return;}if(selectingCache){exitCacheSelection();return;}if(analysisOpen){analyzerLoader.item.closeView();return;}if(playerMenu){playerMenu=false;return;}if(clearCacheConfirm){clearCacheConfirm=false;return;}if(page==="list"&&cachedAlbumOpen){closeCachedAlbum();return;}if(page==="list"&&localAlbumOpen){closeLocalAlbum();return;}if(coverMode){coverMode=false;return;}keyboard=false;if(pageJumpMode)closePageJump();wifiPasswordMode=false;wifiPasswordText="";wifiTarget="";editor.text=searchText.text;modal=false;loginPolling=false;if(history.length){var h=history.slice(),last=h.pop();history=h;waveStartIndex=last.waveIndex||0;page=last.page;pageTitle=last.title;rows=last.rows;listing=last.listing;offset=last.offset;total=last.total;activeSearchQuery=last.searchQuery||"";playlistId=last.playlistId;if(cachedList&&last.scroll)results.contentY=results.originY+last.scroll;}else{page="home";pageTitle="网易云音乐";}motion=-1;transition.restart();}
  function chooseTab(t){playerMenu=false;clearCacheConfirm=false;coverMode=false;tab=t;history=[];keyboard=false;if(pageJumpMode)closePageJump();loginPolling=false;notice="";rows=[];total=0;offset=0;page=["home","search","library","settings"][t];pageTitle=["网易云音乐","搜索","我的音乐","设置"][t];motion=1;transition.restart();if(t===2&&networkConnected&&!clockNeedsSync&&!pending&&!sessionData.busy&&sessionData.savedAccount!==false&&!sessionData.accountExpired){wantAccount();restoreSession(sessionData,false);}}
  function time(ms){var s=Math.max(0,Math.floor((ms||0)/1000));return Math.floor(s/60)+":"+(s%60<10?"0":"")+(s%60);}
  function artVersion(id){return (String(id)===String(song.id)||String(id)===playerArtKey)?sessionData.artRevision||0:thumbnailVersion(id);}
@@ -1179,10 +1182,71 @@ Rectangle {
   parseRows(text);results.positionViewAtBeginning();
  }
  function fetchRows(){if(listing==="cached"){fetchCache();return;}if(listing==="local"){fetchLocal();return;}if(listing==="search"||listing==="album-search"){action(listing,String(offset)+"\t"+activeSearchQuery);return;}action(listing,(listing==="playlist"||listing==="album")?playlistId+":"+offset:String(offset));}
- function playAt(i){if(listing==="local"&&!localAlbumOpen&&rows[i]&&rows[i].tracks){openLocalAlbum(i);return;}if(listing==="playlists"){load("playlist",rows[i].name,rows[i].id);return;}if(listing==="albums"){load("album",rows[i].name,rows[i].id);return;}if(listing==="album-search"){load("album",rows[i].name,rows[i].id);return;}playFlow(i);}
+ function playAt(i){if(listing==="cached"&&!cachedAlbumOpen&&rows[i]&&rows[i].kind==="album"){openCachedAlbum(i);return;}if(listing==="cached"&&!cachedAlbumOpen&&rows[i]){playCachedTrack(rows[i]);return;}if(listing==="local"&&!localAlbumOpen&&rows[i]&&rows[i].tracks){openLocalAlbum(i);return;}if(listing==="playlists"){load("playlist",rows[i].name,rows[i].id);return;}if(listing==="albums"){load("album",rows[i].name,rows[i].id);return;}if(listing==="album-search"){load("album",rows[i].name,rows[i].id);return;}playFlow(i);}
  // consume() treats the first status as a baseline. A scan that completes
  // before then would be mistaken for the preceding session's last result.
- function fetchCache(){cancelCatalog();if(firstStatus||pending||sessionData.busy){cacheFetchPending=true;notice="正在读取缓存…";return;}cacheFetchPending=false;action("cached","0");}
+ function fetchCache(){cancelCatalog();cachedLoadToken++;if(firstStatus||pending||sessionData.busy){cacheFetchPending=true;notice="正在读取缓存…";return;}cacheFetchPending=false;action("cached","0");}
+ function cachedGroupModel(items){
+  var map={},order=[],singles=[];
+  for(var i=0;i<items.length;i++){
+   var t=items[i],album=String(t.album||""),artist=String(t.artist||"");
+   if(album&&t.id){
+    var key=artist+"\u0001"+album,g=map[key];
+    if(!g){g={kind:"album",id:String(t.id),name:album,artist:artist,coverId:String(t.id),source:"本地下载",songCount:0,tracks:[]};map[key]=g;order.push(g);}
+    g.tracks.push(t);g.songCount++;
+   }else singles.push(t);
+  }
+  var groups=[];
+  for(var j=0;j<order.length;j++){var h=order[j];if(h.songCount>1)groups.push(h);else singles.push(h.tracks[0]);}
+  groups.sort(function(a,b){return a.name<b.name?-1:a.name>b.name?1:0;});
+  singles.sort(function(a,b){var an=String(a.name||""),bn=String(b.name||"");return an<bn?-1:an>bn?1:0;});
+  return {groups:groups,rows:groups.concat(singles)};
+ }
+ function readCachedGrouped(ticket,count){
+  var token=++cachedLoadToken;cancelCatalog();cachedAlbumOpen=false;cachedAlbumName="";cachedAlbums=[];cachedHasGroups=false;
+  function finish(items){
+   var model=cachedGroupModel(items);cachedAlbums=model.rows;cachedHasGroups=model.groups.length>0;
+   rows=cachedAlbums;total=cachedCount;offset=0;results.positionViewAtBeginning();
+  }
+  function load(offset,acc){
+   request("GET","catalog/"+ticket+"/"+offset+"/32",null,function(code,text){
+    if(token!==cachedLoadToken||page!=="list"||listing!=="cached")return;
+    if(code!==200){readCatalog(ticket,count,false);return;}
+    try{
+     var d=JSON.parse(text),items=d.items||[];
+     if(d.offset!==offset||d.total!==count||!items.length||offset+items.length>count)throw new Error("catalog");
+     var all=acc.concat(items);
+     if(all.length<count)load(offset+items.length,all);else finish(all);
+    }catch(e){readCatalog(ticket,count,false);}
+   });
+  }
+  if(count<=0){finish([]);return;}
+  load(0,[]);
+ }
+ function openCachedAlbum(i){
+  var g=rows[i];if(!g||g.kind!=="album")return;
+  cachedAlbums=rows.slice();cachedAlbumOpen=true;cachedAlbumName=g.name;rows=g.tracks.slice();total=rows.length;offset=0;
+  if(typeof results!=="undefined")results.positionViewAtBeginning();
+ }
+ function closeCachedAlbum(){
+  if(!cachedAlbumOpen)return;
+  cachedAlbumOpen=false;cachedAlbumName="";rows=cachedAlbums;total=cachedCount||rows.length;offset=0;
+  if(typeof results!=="undefined")results.positionViewAtBeginning();
+ }
+ function playCachedTrack(track){
+  if(!track||!track.id)return;
+  action("play","",{queue:[track],index:0,offline:true});
+  go("player","正在播放");
+ }
+ function cachedFlatTracks(){
+  var src=cachedAlbumOpen?rows:cachedAlbums,out=[];
+  for(var i=0;i<src.length;i++){
+   var r=src[i];
+   if(r&&r.kind==="album"&&r.tracks)for(var j=0;j<r.tracks.length;j++)out.push(r.tracks[j]);
+   else if(r)out.push(r);
+  }
+  return out;
+ }
  function localFolderPart(p){var i=p.lastIndexOf("/");return i>0?p.substring(0,i):p;}
  function localDirLabel(p){var n=localFolderPart(p),j=n.lastIndexOf("/");return j>=0?n.substring(j+1):n;}
  function groupLocalAlbums(items){
@@ -1994,7 +2058,7 @@ Rectangle {
    onHeightChanged:if(listBank&&!catalogScroll.running)catalogScroll.start()
    header:Item {width:results.width;height:page==="network"?124:app.coverList?54:0;visible:height>0&&(!app.dailyList||app.rows.length>0)
     Text {visible:page!=="network";font.family:app.uiFont;x:24;y:13;width:app.cachedList||app.batchList?180:(app.coverList&&listing==="album"?196:310);elide:Text.ElideRight
-     text:app.selectingCache?"已选 "+selectedCacheIds.length+" 首":app.cachedList?"离线 · "+(total||rows.length)+" 首":app.localList?(app.localLoading?"正在加载本地音乐…":(app.localAlbumOpen?("专辑 · "+app.localAlbumName+" · "+(total||rows.length)+" 首"):("本地 · "+(total||rows.length)+" 张专辑"))):app.playlistList?"我的与收藏的歌单":(app.albumList||(page==="search"&&listing==="album-search"))?((total||rows.length)+" 张专辑"):app.dailyList&&total>app.listPageSize?(offset+1)+"–"+(offset+rows.length)+" / "+total+" 首":(app.batchList?total||rows.length:rows.length)+" 首歌曲";color:secondary;font.pixelSize:18}
+     text:app.selectingCache?"已选 "+selectedCacheIds.length+" 首":app.cachedList?(app.cachedAlbumOpen?("专辑 · "+app.cachedAlbumName+" · "+(total||rows.length)+" 首"):"离线 · "+(total||rows.length)+" 首"):app.localList?(app.localLoading?"正在加载本地音乐…":(app.localAlbumOpen?("专辑 · "+app.localAlbumName+" · "+(total||rows.length)+" 首"):("本地 · "+(total||rows.length)+" 张专辑"))):app.playlistList?"我的与收藏的歌单":(app.albumList||(page==="search"&&listing==="album-search"))?((total||rows.length)+" 张专辑"):app.dailyList&&total>app.listPageSize?(offset+1)+"–"+(offset+rows.length)+" / "+total+" 首":(app.batchList?total||rows.length:rows.length)+" 首歌曲";color:secondary;font.pixelSize:18}
     Rectangle {x:198;y:2;width:140;height:44;radius:22;visible:app.dailyList
      color:dailyPlay.pressed?menuPressed:menuSurface;border.color:menuEdge;border.width:1
      Loader {x:14;y:11;width:22;height:22;active:parent.visible;sourceComponent:glyph;property string symbol:"play";property color ink:app.accent}
@@ -2003,7 +2067,7 @@ Rectangle {
     }
     Rectangle {
      x:app.selectingCache?358:app.batchList?198:238;y:2;width:app.batchList?140:100;height:44;radius:22
-     visible:(app.cachedList||app.batchList)&&rows.length>0
+     visible:(app.cachedList||app.batchList)&&rows.length>0&&!(app.cachedList&&!app.cachedAlbumOpen&&app.cachedHasGroups)
      color:manageTap.pressed?menuPressed:menuSurface;border.color:menuEdge;border.width:1
      Loader {visible:app.batchList;x:14;y:11;width:22;height:22;sourceComponent:glyph;property string symbol:"download";property color ink:primary}
      Text {font.family:app.uiFont;anchors.centerIn:parent;anchors.horizontalCenterOffset:app.batchList?12:0;color:primary;font.pixelSize:18
@@ -2040,7 +2104,7 @@ Rectangle {
    Component {id:normalRow;Loader {
     property int rowIndex:index
     width:results.width;height:app.coverList?132:listing==="cached"?112:92
-    sourceComponent:app.localAlbumList?localAlbumRow:trackRow
+    sourceComponent:app.localAlbumList?localAlbumRow:(app.cachedList&&app.rows[rowIndex]&&app.rows[rowIndex].kind==="album"?localAlbumRow:trackRow)
    }}
    // originY is the start of the inline header, not the first track.
    readonly property real rowOrigin:originY+(headerItem?headerItem.height:0)
@@ -2073,7 +2137,7 @@ Rectangle {
      Text {font.family:app.uiFont;x:102;y:72;width:300;text:(rowData.artist||"")+(rowData.songCount?" · "+rowData.songCount+" 首":"")+" · "+String(rowData.source||"");color:secondary;font.pixelSize:app.detailType;textFormat:Text.PlainText;elide:Text.ElideRight}
      Loader {x:444;y:56;width:20;height:20;sourceComponent:glyph;property string symbol:"chevron";property color ink:secondary}
      Rectangle {x:102;y:parent.height-1;width:parent.width-102;height:1;color:line}
-     MouseArea {id:albumHit;objectName:"CloudLocalAlbum"+index;anchors.fill:parent;onClicked:app.openLocalAlbum(index)}
+     MouseArea {id:albumHit;objectName:(app.cachedList?"CloudCachedAlbum":"CloudLocalAlbum")+index;anchors.fill:parent;onClicked:if(app.cachedList&&rowData.kind==="album")app.openCachedAlbum(index);else app.openLocalAlbum(index)}
     }
    }
    Component {id:trackRow
@@ -2115,12 +2179,12 @@ Rectangle {
     MouseArea {id:rowHit;objectName:"CloudTrackRow"+index;anchors.fill:parent;enabled:!!rowData.id&&(page==="network"?!app.phoneControlsBusy:true)
      onPressed:{pressedIndex=index;pressedId=String(rowData.id);}
      onClicked:{if(!samePress)return;if(app.cachedList&&app.selectingCache)app.toggleCacheId(rowData.id);else if(page==="network")app.selectWifi(rowData.id);else if(page==="queue")playFlow(index);else playAt(index);}
-     onPressAndHold:{if(!samePress)return;if(app.cachedList&&!app.batchRunning){app.selectingCache=true;app.toggleCacheId(rowData.id);}else if(listing!=="playlists"&&listing!=="albums"&&listing!=="album-search"&&page!=="network"){selectedSong=rowData;modal=true;}}
+     onPressAndHold:{if(!samePress)return;if(app.cachedList&&!app.batchRunning&&(app.cachedAlbumOpen||!app.cachedHasGroups)){app.selectingCache=true;app.toggleCacheId(rowData.id);}else if(listing!=="playlists"&&listing!=="albums"&&listing!=="album-search"&&page!=="network"){selectedSong=rowData;modal=true;}}
     }
     MouseArea {
      id:trackTool;objectName:"CloudTrackTool"+index
      x:parent.width-68;y:28;width:64;height:76
-     visible:app.cachedList||app.playlistList
+     visible:(app.cachedList&&(app.cachedAlbumOpen||!app.cachedHasGroups))||app.playlistList
      enabled:!!rowData.id&&!app.catalogJob
      property bool chosen:app.selectedCacheIds.indexOf(String(rowData.id))>=0
      onPressed:{pressedIndex=index;pressedId=String(rowData.id);}
@@ -2677,6 +2741,11 @@ Rectangle {
   Rectangle {x:156;y:708;width:168;height:52;radius:26;color:"#25ffffff";border.width:1;border.color:"#20ffffff";Text {font.family:app.uiFont;anchors.centerIn:parent;text:app.flowVertical?"切换横向浏览":"切换纵向浏览";color:primary;font.pixelSize:18}MouseArea {objectName:app.waveActive?"QueueFlowOrientation":"CloudFlowOrientation";anchors.fill:parent;onClicked:app.flowVertical=!app.flowVertical}}
  }
  property bool cachedList:page==="list"&&listing==="cached"
+ property bool cachedAlbumOpen:false
+ property string cachedAlbumName:""
+ property var cachedAlbums:[]
+ property bool cachedHasGroups:false
+ property int cachedLoadToken:0
  property bool localList:page==="list"&&listing==="local"
  property bool localAlbumOpen:false
  property var localAlbums:[]
@@ -2972,8 +3041,8 @@ Rectangle {
    var cache=JSON.parse(r);
    cachedCount=cache.total||0;cachedBytes=cache.bytes||0;
    if(visible&&cachedList){
-    if(cache.catalog!==undefined)readCatalog(cache.catalog,cachedCount,false);
-    else{cancelCatalog();rows=cache.items||[];total=cachedCount;offset=cache.offset||0;results.positionViewAtBeginning();}
+    if(cache.catalog!==undefined)readCachedGrouped(cache.catalog,cachedCount);
+    else{var model=cachedGroupModel(cache.items||[]);cancelCatalog();cachedAlbums=model.rows;cachedHasGroups=model.groups.length>0;cachedAlbumOpen=false;cachedAlbumName="";rows=cachedAlbums;total=cachedCount;offset=cache.offset||0;results.positionViewAtBeginning();}
    }
    if(k==="delete-cache"){
     exitCacheSelection();

@@ -10,6 +10,7 @@ pub struct Fields {
     id: *const c_char,
     name: *const c_char,
     artist: *const c_char,
+    album: *const c_char,
     level: *const c_char,
     format: *const c_char,
     duration: i32,
@@ -71,7 +72,7 @@ impl Row<'_> {
         self.push(&digits[at..])
     }
 
-    fn emit(&mut self, id: &[u8], name: &[u8], artist: &[u8], duration: i32,
+    fn emit(&mut self, id: &[u8], name: &[u8], artist: &[u8], album: Option<&[u8]>, duration: i32,
             art: bool, quality: Option<(&[u8], &[u8])>) -> Option<usize> {
         if !(1..=18).contains(&id.len()) || !id.iter().all(u8::is_ascii_digit) {
             return None;
@@ -82,6 +83,12 @@ impl Row<'_> {
         self.string(if name.is_empty() { id } else { name })?;
         self.push(b",\"artist\":")?;
         self.string(artist)?;
+        if let Some(album) = album {
+            if !album.is_empty() {
+                self.push(b",\"album\":")?;
+                self.string(album)?;
+            }
+        }
         self.push(b",\"duration\":")?;
         self.integer(duration)?;
         self.push(if art { b",\"artLocal\":true" } else { b",\"artLocal\":false" })?;
@@ -113,12 +120,13 @@ pub unsafe extern "C" fn zx_library_row(fields: *const Fields, dst: *mut u8, cap
     let quality = if f.level.is_null() { None } else {
         Some(unsafe { (CStr::from_ptr(f.level).to_bytes(), CStr::from_ptr(f.format).to_bytes()) })
     };
+    let album = if f.album.is_null() { None } else { Some(unsafe { CStr::from_ptr(f.album).to_bytes() }) };
     unsafe {
         // The C scratch buffer can be uninitialized.
         core::ptr::write_bytes(dst, 0, cap);
         let mut row = Row { out: core::slice::from_raw_parts_mut(dst, cap), used: 0 };
         row.emit(CStr::from_ptr(f.id).to_bytes(), CStr::from_ptr(f.name).to_bytes(),
-                 CStr::from_ptr(f.artist).to_bytes(), f.duration, f.art != 0, quality).unwrap_or(0)
+                 CStr::from_ptr(f.artist).to_bytes(), album, f.duration, f.art != 0, quality).unwrap_or(0)
     }
 }
 
@@ -132,7 +140,7 @@ mod tests {
         let mut out = [0; 1025];
         let mut row = Row { out: &mut out, used: 0 };
         let n = row.emit(b"000123", "甲 / \"乙\"".as_bytes(), b"\\\x08\x0c\n\r\t\x01\x1e",
-            i32::MIN, true, Some((b"lossless", b"flac"))).unwrap();
+            None, i32::MIN, true, Some((b"lossless", b"flac"))).unwrap();
         let expected = r#"{"id":"000123","name":"甲 / \"乙\"","artist":"\\\b\f\n\r\t\u0001\u001e","duration":-2147483648,"artLocal":true,"quality":{"level":"lossless","format":"flac"}}"#;
         assert_eq!(&out[..n], expected.as_bytes());
         assert_eq!(out[n], 0);
@@ -141,7 +149,7 @@ mod tests {
     #[test]
     fn exactly_one_terminator_and_no_writes_past_cap() {
         let f = Fields { id: b"0\0".as_ptr().cast(), name: b"\0".as_ptr().cast(),
-                         artist: b"\0".as_ptr().cast(), level: null(), format: null(),
+                         artist: b"\0".as_ptr().cast(), album: null(), level: null(), format: null(),
                          duration: 0, art: 0 };
         let expected = br#"{"id":"0","name":"0","artist":"","duration":0,"artLocal":false}"#;
         for cap in 0..=expected.len()+1 {
@@ -160,10 +168,10 @@ mod tests {
     fn oversized_escaped_metadata_falls_back_without_truncation() {
         let mut out = [0; 1025];
         let mut row = Row { out: &mut out, used: 0 };
-        assert!(row.emit(b"1", &[1; 220], b"", 0, false, None).is_none());
+        assert!(row.emit(b"1", &[1; 220], b"", None, 0, false, None).is_none());
         row.used = 0;
-        assert!(row.emit(b"2", &[b'a'; 2400], b"", 1, true, None).is_none());
+        assert!(row.emit(b"2", &[b'a'; 2400], b"", None, 1, true, None).is_none());
         row.used = 0;
-        assert!(row.emit(b"3", b"Title", b"Artist", i32::MAX, false, None).is_some());
+        assert!(row.emit(b"3", b"Title", b"Artist", None, i32::MAX, false, None).is_some());
     }
 }

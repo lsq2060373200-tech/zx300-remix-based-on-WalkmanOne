@@ -5,7 +5,7 @@
 
 int main(void) {
     const unsigned char row[]="{\"id\":\"7\",\"name\":\"Sample\",\"artist\":\"Artist\",\"duration\":5000,\"artLocal\":true}";
-    const struct zx_library_fields fields={"7","Sample","Artist",NULL,NULL,5000,1};
+    const struct zx_library_fields fields={"7","Sample","Artist",NULL,NULL,NULL,5000,1};
     unsigned char scratch[1025]={0};
     if(zx_library_row(&fields,scratch,sizeof(scratch))!=sizeof(row)-1||memcmp(scratch,row,sizeof(row)))return 4;
     uint32_t cursor[3]={0};

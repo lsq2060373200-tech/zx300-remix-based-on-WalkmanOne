@@ -39,7 +39,7 @@ static bool catalog_write_row(FILE *out,const char *json){
 }
 static bool catalog_compact(cJSON *song,const char *id,FILE *out){
     const cJSON *q=cJSON_GetObjectItemCaseSensitive(song,"quality");
-    const char *name=nstr(song,"name"),*artist=nstr(song,"artist");
+    const char *name=nstr(song,"name"),*artist=nstr(song,"artist"),*album=nstr(song,"album");
     int duration=nint(song,"duration");
     bool has_art=media_cover(id);
     if(!has_art){
@@ -52,7 +52,7 @@ static bool catalog_compact(cJSON *song,const char *id,FILE *out){
     /* The validated metadata already owns these strings. Avoid allocating
      * and then serializing a second DOM for every row in the library. */
     struct zx_library_fields fields={
-        .id=id,.name=name,.artist=artist,
+        .id=id,.name=name,.artist=artist,.album=*album?album:NULL,
         .level=q?nstr(q,"level"):NULL,.format=q?nstr(q,"format"):NULL,
         .duration=duration,.art=has_art
     };
@@ -67,6 +67,7 @@ static bool catalog_compact(cJSON *song,const char *id,FILE *out){
         cJSON_AddStringToObject(row,"artist",artist)&&
         cJSON_AddNumberToObject(row,"duration",duration)&&
         cJSON_AddBoolToObject(row,"artLocal",has_art);
+    if(ok&&*album)ok=cJSON_AddStringToObject(row,"album",album);
     if(ok&&q){
         cJSON *quality=cJSON_AddObjectToObject(row,"quality");
         ok=quality&&cJSON_AddStringToObject(quality,"level",nstr(q,"level"))&&
