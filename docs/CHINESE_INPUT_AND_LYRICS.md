@@ -6,6 +6,13 @@
 
 `PinyinPhrases.json` 是本项目编写的紧凑音乐词表，包含常用歌手、歌名及搜索用语。未知词语仍可按音节逐字选择，末尾未完成音节可继续输入。这是离线的有限词表输入法，不是具备完整语言模型的手机输入法。
 
+`Pinyin.json` 的单字候选现在按“该字在这个读音下、语料词频中的使用频率”排序，避免无常用字时退回 Unicode 部首序。`tools/build_pinyin_candidates.py` 使用 jieba 词频（MIT）和 pypinyin 的按词上下文读音（MIT）重新生成该表；只读生成产物，运行时不需要这两个包。
+
+```sh
+python -m pip install jieba pypinyin
+python tools/build_pinyin_candidates.py
+```
+
 候选栏固定在字母键上方，每页四项，可翻页。背景完全不透明，空白区域也拦截点击，防止触发下面的播放胶囊或列表。中英文切换只更新标签，不重新创建控制键，避免快速点击时命中尚未完成布局的按键。搜索会提交剩余拼音候选，退格优先编辑拼音。
 
 构建器将两个词典一起注入原生界面。新增词表后需重新运行 `tools/build_sony_cloud_script.py`。

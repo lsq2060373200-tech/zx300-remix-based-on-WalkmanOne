@@ -991,6 +991,16 @@ Rectangle {
  function audioReleased(s){
   return s&&s.active===false&&s.player&&s.player.running===false&&s.pcm4Open!==true;
  }
+ // Closing the overlay discards the page and the search model. Keep
+ // back-navigation state only while the overlay is open; a hidden window must
+ // not retain twenty album rows and their cover references.
+ function releaseSearchMemory(){
+  activeSearchQuery="";listing="";rows=[];total=0;offset=0;notice="";
+  page="home";pageTitle="网易云音乐";history=[];
+  composing="";candidatePage=0;keyboard=false;modal=false;
+  if(searchText.text)searchText.text="";
+  if(typeof gc==="function")gc();
+ }
  function closeApp(){
   if(closing)return;
   closing=true;resetPoll();actionQueue=[];
@@ -999,7 +1009,7 @@ Rectangle {
   // Keep the Sony controls covered until the service confirms audio release.
   function finish(ok){
    closing=false;
-   if(ok)visible=false;
+   if(ok){visible=false;releaseSearchMemory();}
    else if(visible)notice="未确认播放已停止，请重试退出";
   }
   request("POST","action",{command:"close"},function(code){

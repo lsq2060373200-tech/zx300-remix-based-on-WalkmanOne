@@ -11,7 +11,10 @@
 - **WebDAV 文件共享**：根目录改为并列的 `INTERNAL/`（本机存储）和 `SDCARD/`（SD 卡）；旧 `/MUSIC` 等路径改为 `/INTERNAL/MUSIC`。
 - **共享稳定性**：共享期间保持 WiFi 省电关闭，避免设备空闲时不响应 ARP 导致电脑打不开地址；关闭共享后恢复正常省电。
 - **SD 卡时间**：`SDCARD` 根目录不再显示 `1980/01/01`，显示 SD 卡内最新子项的时间；文件和子目录保留各自时间。
-- **网络与网易云**：移除 WiliWili、蓝牙 PAN 和旧 portable 兼容路径；恢复共享网络熵/时钟状态服务；修复退出网易云后主页入口。
+- **网络与网易云**：移除旧视频入口、蓝牙 PAN 和旧 portable 兼容路径；恢复共享网络熵/时钟状态服务；修复退出网易云后主页入口。
+- **播放与轮询**：launcher 切到 Rust-lite；状态通告 `queueRevision/queueCount`，500ms 轮询走 `pulse` 快路径，队列未变时不再重复下发 20 首队列，改善播放专辑后的操作卡顿。
+- **搜索内存**：关闭网易云时清空搜索页结果、查询词、候选词、历史并触发 GC；返回上一页的历史行为不受影响。
+- **拼音候选**：单字候选按“该读音在词频语料中的使用频率”排序，不再落到 Unicode 部首序；生成脚本为 `tools/build_pinyin_candidates.py`。
 - **蓝牙与 WiFi 共存**：Sony 蓝牙输出不再关闭 WiFi，可实时在线播放；需在 Sony 中实际连接耳机 A2DP。
 - **本地下载**：开机清理不再误删 `cloud/offline` 离线索引；下载索引缺少封面时会从 FLAC 内嵌封面自动生成缩略图，已恢复 6 首旧下载的显示与封面。
 - **精简**：设备上的临时安装包、旧备份和废弃标志已清理，只保留一份并列根目录前的回滚备份。
@@ -30,7 +33,7 @@
 
 ## 当前配置与安装范围
 
-参考设备是 **NW-ZX300A + Walkman One 01.10（模型 ID `0x21000008`）+ root ADB + 已有 ZX300 Remix 基线**。当前参考配置不包含蓝牙 PAN；QML 与 launcher 为 C-only 构建。参考机运行时使用 Remix 自己的 init 启动，最终系统不运行 Wampy；`libqeglfs.so` 使用库存库，QML 注入使用 Remix 自有 probe；网易云播放通过 `libzx300_player_bridge.so` 复用库存 PlayerService/SoundService，音效由库存 `EffectCtrlDmp` 控制，运行时为 VPT-free；WiFi 使用单独的 Cinder NW-A50 模块。Wampy 在源码首装阶段仍用于开启 root ADB，`finalize` 后不再参与运行时。
+参考设备是 **NW-ZX300A + Walkman One 01.10（模型 ID `0x21000008`）+ root ADB + 已有 ZX300 Remix 基线**。当前参考配置不包含蓝牙 PAN；QML 与 launcher 使用 Rust-lite 构建（C-only 仅保留为对照/诊断构建）。参考机运行时使用 Remix 自己的 init 启动，最终系统不运行 Wampy；`libqeglfs.so` 使用库存库，QML 注入使用 Remix 自有 probe；网易云播放通过 `libzx300_player_bridge.so` 复用库存 PlayerService/SoundService，音效由库存 `EffectCtrlDmp` 控制，运行时为 VPT-free；WiFi 使用单独的 Cinder NW-A50 模块。Wampy 在源码首装阶段仍用于开启 root ADB，`finalize` 后不再参与运行时。
 
 本 fork **已真机验证**的是当前 B 路线参考机及其匹配现有基线上的 overlay 更新。源码首装链（Wampy 引导开启 ADB → `first_install` → `verify` → `finalize`）已实现，但整链尚未完成真机验收；源码核心包目前还没有把 bridge 协议 helper、bridge 库、`hgrm-bridge-launch.sh`、WiFi 控制/启动脚本和 Cinder WiFi 模块纳入单次首装事务，需在基础层完成后按 [当前配置安装资料](docs/CURRENT_INSTALL.md) 补齐。原厂机、全新首装、其他机型/固件仍需人工确认，不能当作已验证的一键首装。
 
