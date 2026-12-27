@@ -521,6 +521,8 @@ Rectangle {
  property string playerArtAlbum:""
  property string playerArtKey:""
  property string playerArtURL:""
+ readonly property string miniAlbumKey:(song&&!song.localPath&&song.albumId&&/^\d+$/.test(String(song.albumId))&&String(song.albumId)!=="0")?"a"+String(song.albumId):""
+ readonly property string miniArtKey:miniAlbumKey&&thumbnailVersion(miniAlbumKey)?miniAlbumKey:playerArtKey
  function syncPlayerArt(){
   var id=song&&song.id?String(song.id):"";
   if(!id){playerArtAlbum="";playerArtKey="";playerArtURL="";return;}
@@ -631,11 +633,9 @@ Rectangle {
   }
   return null;
  }
- function fetchThumbnail(track,t){
-  if(!track)return false;
-  var id=coverKey(track);
-  if(id===String(song.id)||thumbnailVersions[id]||!/^(?:[asp])?\d{1,18}$/.test(id)||
-     (track.artLocal===true&&!(imageRetries[id]>=2))||t<(thumbnailTried[id]||0))return false;
+ function fetchThumbnailKey(id,t,artLocal){
+  if(!id||thumbnailVersions[id]||!/^(?:[asp])?\d{1,18}$/.test(id)||
+     (artLocal&&!(imageRetries[id]>=2))||t<(thumbnailTried[id]||0))return false;
   if(!thumbnailTried[id]){
    if(thumbnailTrialOrder.length>=128)delete thumbnailTried[thumbnailTrialOrder.shift()];
    thumbnailTrialOrder.push(id);
@@ -646,6 +646,12 @@ Rectangle {
    if(code!==202&&thumbnailTried[id])thumbnailTried[id]=Date.now()+5000;
   });
   return true;
+ }
+ function fetchThumbnail(track,t){
+  if(!track)return false;
+  var id=coverKey(track);
+  if(id===String(song.id))return false;
+  return fetchThumbnailKey(id,t,track.artLocal===true);
  }
  function fetchVisibleArtwork(){
   if(results.listBank&&(!results.coversAllowed||results.healthStalled))return;
@@ -3021,8 +3027,9 @@ Rectangle {
  // A single persistent mini-player, never duplicated in the header.
  Rectangle {id:miniPlayer;objectName:"CloudMiniPlayer";x:20;y:app.coverList?704:658;width:440;height:72;radius:36;border.width:1;border.color:menuEdge;color:sheetInk;visible:!app.selectingCache&&(!fullscreen||app.coverList)&&song.id!==""
   Image {objectName:"CloudMiniArt";x:14;y:10;width:52;height:52;rotation:-7;cache:false
-   source:visible&&(!results.indexed||results.coversAllowed)?art(app.playerArtKey):""
+   source:visible&&(!results.indexed||results.coversAllowed)?art(app.miniArtKey):""
    fillMode:Image.PreserveAspectCrop;asynchronous:true;sourceSize.width:48;sourceSize.height:48}
+  Timer {interval:900;repeat:true;running:parent.visible&&app.visible&&!!app.api&&app.networkConnected&&!!app.miniAlbumKey&&!app.thumbnailVersion(app.miniAlbumKey);onTriggered:app.fetchThumbnailKey(app.miniAlbumKey,Date.now(),false)}
   Text {font.family:app.uiFont;x:80;y:13;width:245;text:song.name||"未知歌曲";textFormat:Text.PlainText;color:primary;font.pixelSize:21;elide:Text.ElideRight}
   Text {font.family:app.uiFont;x:80;y:42;width:245;textFormat:Text.PlainText;text:(song.artist||"")+(song.album?" · "+song.album:"")+(player.offline?" · 离线":"");color:secondary;font.pixelSize:17;elide:Text.ElideRight}
   MouseArea {x:0;y:0;width:340;height:64;onClicked:openFromCapsule()}
