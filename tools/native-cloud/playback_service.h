@@ -49,7 +49,23 @@ static void native_read(const char *path,char *out,size_t size){out[0]=0;FILE*f=
 static const char*native_quality(void){static char q[32];native_line(CLOUD_QUALITY_FILE,q,sizeof(q));return cloud_quality_or_default(q);}
 static cJSON*native_source_info(const char*path,const char*id){
  if(library_local_path_valid(path))return local_source_info(path);
- if(!strncmp(path,NCACHE "/offline/",strlen(NCACHE "/offline/"))){cJSON*m=cache_metadata(id);cJSON*q=cJSON_Duplicate(cJSON_GetObjectItemCaseSensitive(m,"quality"),true);cJSON_Delete(m);return q;}
+ if(!strncmp(path,NCACHE "/offline/",strlen(NCACHE "/offline/"))){
+  cJSON*m=cache_metadata(id),*q=cJSON_Duplicate(cJSON_GetObjectItemCaseSensitive(m,"quality"),true);
+  if(q&&cJSON_IsObject(q)){
+   /* Older offline metadata stored only codec parameters. Derive average
+    * bitrate from the bytes/duration saved with the download, and normalize
+    * the aliases the playback screen consumes. */
+   cJSON *br=cJSON_GetObjectItemCaseSensitive(q,"br");
+   cJSON *bytes=cJSON_GetObjectItemCaseSensitive(m,"bytes"),*duration=cJSON_GetObjectItemCaseSensitive(m,"duration");
+   if(!cJSON_IsNumber(br)&&cJSON_IsNumber(bytes)&&cJSON_IsNumber(duration)&&bytes->valuedouble>0&&duration->valuedouble>0)
+    cJSON_AddNumberToObject(q,"br",bytes->valuedouble*8000.0/duration->valuedouble);
+   cJSON *sr=cJSON_GetObjectItemCaseSensitive(q,"sr"),*sample_rate=cJSON_GetObjectItemCaseSensitive(q,"sampleRate");
+   if(!cJSON_IsNumber(sr)&&cJSON_IsNumber(sample_rate))cJSON_AddNumberToObject(q,"sr",sample_rate->valuedouble);
+   cJSON *bd=cJSON_GetObjectItemCaseSensitive(q,"bitDepth"),*bits=cJSON_GetObjectItemCaseSensitive(q,"bits");
+   if(!cJSON_IsNumber(bd)&&cJSON_IsNumber(bits))cJSON_AddNumberToObject(q,"bitDepth",bits->valuedouble);
+  }
+  cJSON_Delete(m);return q;
+ }
  return *path?cache_source_info(path):NULL;
 }
 static bool native_id(const char*s){size_t n=strlen(s);return n>0&&n<=18&&strspn(s,"0123456789")==n;}
