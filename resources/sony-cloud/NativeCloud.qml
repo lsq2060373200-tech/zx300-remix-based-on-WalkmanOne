@@ -2688,7 +2688,7 @@ Rectangle {
  property bool selectingCache:false
  property var selectedCacheIds:[]
  property var cachePrompt:null
- property var cacheBatch:sessionData.batch||({})
+ readonly property var cacheBatch:sessionData.batch||({})
  property bool batchRunning:!!cacheBatch.running
  property bool showBatch:!!cacheBatch.status&&(cachedList||batchList||playlistList)&&!selectingCache
  property bool selectedPage:{
