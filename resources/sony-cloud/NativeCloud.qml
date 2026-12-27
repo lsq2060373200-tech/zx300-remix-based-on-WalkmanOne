@@ -3295,8 +3295,7 @@ Rectangle {
    Column {x:16;y:30;width:416;spacing:4
    Repeater {model:[app.fmMode?"正在私人漫游":"播放队列","歌词","封面浏览","音量",app.fmMode?"退出私人漫游":"私人漫游","取消"]
     Rectangle {width:416;height:60;radius:app.groupRadius;opacity:app.fmMode&&index===2?0.35:1;color:choice.pressed?menuPressed:index===5?menuSurface:"transparent"
-      Loader {visible:index!==5&&!(index===0&&app.fmMode);x:18;y:16;width:28;height:28;sourceComponent:glyph;property string symbol:["queue","lyrics","coverflow","volume","radio","close"][index];property color ink:accent}
-      Loader {visible:index===0&&app.fmMode;x:18;y:16;width:28;height:28;sourceComponent:glyph;property string symbol:"radio";property color ink:accent}
+      Loader {visible:index!==5;x:18;y:16;width:28;height:28;sourceComponent:glyph;property string symbol:index===0&&app.fmMode?"radio":["queue","lyrics","coverflow","volume","radio","close"][index];property color ink:accent}
       Text {font.family:app.uiFont;x:index===5?0:64;width:index===5?416:310;horizontalAlignment:index===5?Text.AlignHCenter:Text.AlignLeft;anchors.verticalCenter:parent.verticalCenter;text:modelData;color:primary;font.pixelSize:app.rowType}
       Rectangle {x:64;y:59;width:334;height:1;color:line;visible:index<5}
       MouseArea {id:choice;anchors.fill:parent;enabled:!(app.fmMode&&index===2);onClicked:{playerMenu=false;if(index===0){if(!app.fmMode){go("queue","播放队列");rows=sessionData.queue||[];}}else if(index===1)go("lyrics","歌词");else if(index===2)openFlow();else if(index===3)showVolume(player.volume);else if(index===4)app.toggleFm();}}}

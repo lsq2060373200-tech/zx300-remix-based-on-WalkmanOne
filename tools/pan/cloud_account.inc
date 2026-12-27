@@ -116,8 +116,8 @@ static int daily_rows(cJSON *songs,int offset) {
 done:
     cJSON_Delete(page);return ok;
 }
-static char *fm_eapi_params(const char *payload){
-    const char *path="/api/v1/radio/get";
+static char *eapi_params_for(const char *path,const char *payload){
+    if(!path||!*path)return NULL;
     char digest_input[4096],plain[4096],hex[33];unsigned char digest[16];
     int n=snprintf(digest_input,sizeof(digest_input),"nobody%suse%smd5forencrypt",path,payload);
     if(n<0||n>=(int)sizeof(digest_input)||mbedtls_md5((unsigned char*)digest_input,n,digest))return NULL;
@@ -138,7 +138,7 @@ static cJSON *fm_fetch(void){
     cJSON_AddStringToObject(p,"limit","3");
     cJSON_AddStringToObject(p,"header","{\"os\":\"pc\",\"appver\":\"\",\"osver\":\"\",\"deviceId\":\"pyncm!\"}");
     char *payload=cJSON_PrintUnformatted(p);cJSON_Delete(p);
-    char *params=payload?fm_eapi_params(payload):NULL;free(payload);
+    char *params=payload?eapi_params_for("/api/v1/radio/get",payload):NULL;free(payload);
     cJSON *j=NULL;
     if(params){
         struct sink s={.max=META_MAX};request_post=params;

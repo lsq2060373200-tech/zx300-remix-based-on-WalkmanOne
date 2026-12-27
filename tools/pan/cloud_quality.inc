@@ -13,20 +13,7 @@ static cJSON *quality_payload(const char *id,const char *level){
  cJSON_AddStringToObject(p,"header","{\"os\":\"pc\",\"appver\":\"\",\"osver\":\"\",\"deviceId\":\"pyncm!\"}");
  if(!strcmp(level,"sky"))cJSON_AddStringToObject(p,"immerseType","c51");return p;
 }
-static char *quality_params(const char *payload){
- const char *path="/api/song/enhance/player/url/v1";
- char digest_input[4096],plain[4096],hex[33];unsigned char digest[16];
- int n=snprintf(digest_input,sizeof(digest_input),"nobody%suse%smd5forencrypt",path,payload);
- if(n<0||n>=(int)sizeof(digest_input)||mbedtls_md5((unsigned char*)digest_input,n,digest))return NULL;
- for(int i=0;i<16;i++)snprintf(hex+2*i,3,"%02x",digest[i]);
- n=snprintf(plain,sizeof(plain),"%s-36cd479b6b5-%s-36cd479b6b5-%s",path,payload,hex);
- if(n<0||n>(int)sizeof(plain)-16)return NULL;
- int padded=(n/16+1)*16;memset(plain+n,padded-n,padded-n);
- char *params=malloc(8+(size_t)padded*2);if(!params)return NULL;memcpy(params,"params=",7);
- mbedtls_aes_context aes;mbedtls_aes_init(&aes);int ok=!mbedtls_aes_setkey_enc(&aes,(const unsigned char*)"e82ckenh8dichen8",128);
- for(int i=0;i<padded&&ok;i+=16){unsigned char block[16];ok=!mbedtls_aes_crypt_ecb(&aes,MBEDTLS_AES_ENCRYPT,(unsigned char*)plain+i,block);for(int k=0;k<16;k++)snprintf(params+7+(i+k)*2,3,"%02x",block[k]);}
- mbedtls_aes_free(&aes);if(!ok){free(params);return NULL;}return params;
-}
+static char *quality_params(const char *payload){return eapi_params_for("/api/song/enhance/player/url/v1",payload);}
 static cJSON *quality_song_url(const char *id){
  const char *level=requested_quality();
  if(!strcmp(level,"default")){char api[256];snprintf(api,sizeof(api),"https://music.163.com/api/song/enhance/player/url?ids=%%5B%s%%5D&br=128000",id);return json_get(api);}
