@@ -75,6 +75,8 @@ static void cloud_accept(int server,pid_t child){
    payload=az_view_report((enum az_view)(AZ_SPECTRUM+route[9]-'0'));code=payload?200:503;
 #endif
 #ifdef NETEASE_KEEP_SONGS
+  }else if(!strcmp(method,"GET")&&native.active&&!strncmp(route,"cached-single-ids/",18)){
+   native.heartbeat=now();payload=catalog_single_ids(route+18);code=payload?200:409;
   }else if(!strcmp(method,"GET")&&native.active&&!strncmp(route,"catalog/",8)){
    native.heartbeat=now();payload=catalog_get(route+8);code=payload?200:409;
 #ifdef ZX300_RUST_LITE

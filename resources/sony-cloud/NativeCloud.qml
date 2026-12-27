@@ -786,7 +786,9 @@ Rectangle {
    if(!q.length){notice="播放队列为空";return;}
    go("flow","封面浏览",q,player.offlineOnly?"cached":"queue",player.index);
   }else if(listing==="playlists")notice="请先打开一个歌单";
-  else {
+  else if(listing==="cached"&&!cachedAlbumOpen&&cachedGroupTicket&&cachedFlatTicket&&cachedCount>0){
+   go("flow","封面浏览",{catalog:cachedFlatTicket,length:cachedCount},"cached",0);
+  }else {
    var flowRows=(listing==="cached"&&!cachedAlbumOpen&&cachedHasGroups)?cachedFlatTracks():rows;
    if(flowRows.length)go("flow","封面浏览",flowRows,listing,0);
    else notice="暂无可浏览的歌曲";
@@ -1182,7 +1184,18 @@ Rectangle {
   parseRows(text);results.positionViewAtBeginning();
  }
  function fetchRows(){if(listing==="cached"){fetchCache();return;}if(listing==="local"){fetchLocal();return;}if(listing==="search"||listing==="album-search"){action(listing,String(offset)+"\t"+activeSearchQuery);return;}action(listing,(listing==="playlist"||listing==="album")?playlistId+":"+offset:String(offset));}
- function playAt(i){if(listing==="cached"&&!cachedAlbumOpen&&rows[i]&&rows[i].kind==="album"){openCachedAlbum(i);return;}if(listing==="cached"&&!cachedAlbumOpen&&rows[i]){playCachedTrack(rows[i]);return;}if(listing==="local"&&!localAlbumOpen&&rows[i]&&rows[i].tracks){openLocalAlbum(i);return;}if(listing==="playlists"){load("playlist",rows[i].name,rows[i].id);return;}if(listing==="albums"){load("album",rows[i].name,rows[i].id);return;}if(listing==="album-search"){load("album",rows[i].name,rows[i].id);return;}playFlow(i);}
+ function playAt(i){
+  if(listing==="cached"&&!cachedAlbumOpen){
+   var cachedRow=rows.catalog?peekCatalogRow(i):rows[i];
+   if(cachedRow&&cachedRow.kind==="album"){openCachedAlbum(i);return;}
+   if(cachedRow){playCachedTrack(cachedRow);return;}
+  }
+  if(listing==="local"&&!localAlbumOpen&&rows[i]&&rows[i].tracks){openLocalAlbum(i);return;}
+  if(listing==="playlists"){load("playlist",rows[i].name,rows[i].id);return;}
+  if(listing==="albums"){load("album",rows[i].name,rows[i].id);return;}
+  if(listing==="album-search"){load("album",rows[i].name,rows[i].id);return;}
+  playFlow(i);
+ }
  // consume() treats the first status as a baseline. A scan that completes
  // before then would be mistaken for the preceding session's last result.
  function fetchCache(){cancelCatalog();cachedLoadToken++;if(firstStatus||pending||sessionData.busy){cacheFetchPending=true;notice="正在读取缓存…";return;}cacheFetchPending=false;action("cached","0");}
@@ -1224,13 +1237,40 @@ Rectangle {
   load(0,[]);
  }
  function openCachedAlbum(i){
-  var g=rows[i];if(!g||g.kind!=="album")return;
+  if(cachedAlbumOpen)return;
+  var g=rows.catalog?peekCatalogRow(i):rows[i];if(!g||g.kind!=="album")return;
+  if(cachedGroupTicket&&cachedGroupTracksTicket&&typeof g.trackStart==="number"){
+   var token=++cachedAlbumLoadToken,ticket=cachedGroupTracksTicket,start=g.trackStart,count=g.trackCount,totalRows=cachedGroupTracksTotal,name=g.name;
+   cachedAlbumOpen=true;cachedAlbumName=name;total=count;
+   function finish(items){
+    if(token!==cachedAlbumLoadToken||page!=="list"||listing!=="cached"||!cachedAlbumOpen)return;
+    rows=items;total=rows.length;offset=0;results.positionViewAtBeginning();
+   }
+   function load(off,acc){
+    if(acc.length>=count){finish(acc.slice(0,count));return;}
+    request("GET","catalog/"+ticket+"/"+(start+off)+"/32",null,function(code,text){
+     if(token!==cachedAlbumLoadToken||page!=="list"||listing!=="cached"||!cachedAlbumOpen)return;
+     if(code!==200){notice="本地下载读取失败";cachedAlbumOpen=false;cachedAlbumName="";total=cachedCount;return;}
+     try{
+      var d=JSON.parse(text),items=d.items||[];
+      if(d.offset!==start+off||d.total!==totalRows||!items.length)throw new Error("catalog");
+      var all=acc.concat(items);
+      if(all.length<count)load(off+items.length,all);else finish(all.slice(0,count));
+     }catch(e){notice="本地下载读取失败";cachedAlbumOpen=false;cachedAlbumName="";total=cachedCount;}
+    });
+   }
+   load(0,[]);
+   return;
+  }
   cachedAlbums=rows.slice();cachedAlbumOpen=true;cachedAlbumName=g.name;rows=g.tracks.slice();total=rows.length;offset=0;
   if(typeof results!=="undefined")results.positionViewAtBeginning();
  }
  function closeCachedAlbum(){
   if(!cachedAlbumOpen)return;
-  cachedAlbumOpen=false;cachedAlbumName="";rows=cachedAlbums;total=cachedCount||rows.length;offset=0;
+  cachedAlbumOpen=false;cachedAlbumName="";cachedAlbumLoadToken++;offset=0;
+  if(cachedGroupTicket)rows={catalog:cachedGroupTicket,length:cachedGroupTotal};
+  else rows=cachedAlbums;
+  total=cachedCount||rows.length;
   if(typeof results!=="undefined")results.positionViewAtBeginning();
  }
  function playCachedTrack(track){
@@ -1252,6 +1292,11 @@ Rectangle {
   var out=[];
   for(var i=0;i<rows.length;i++)if(rows[i]&&rows[i].kind!=="album")out.push(rows[i]);
   return out;
+ }
+ function cachedRowKind(index){
+  if(!rows.catalog)return "track";
+  var r=peekCatalogRow(index);
+  return r&&r.kind==="album"?"album":"track";
  }
  function localFolderPart(p){var i=p.lastIndexOf("/");return i>0?p.substring(0,i):p;}
  function localDirLabel(p){var n=localFolderPart(p),j=n.lastIndexOf("/");return j>=0?n.substring(j+1):n;}
@@ -2073,12 +2118,12 @@ Rectangle {
     }
     Rectangle {
      x:app.selectingCache?358:app.batchList?198:238;y:2;width:app.batchList?140:100;height:44;radius:22
-     visible:(app.cachedList||app.batchList)&&rows.length>0
+     visible:(app.cachedList||app.batchList)&&rows.length>0&&!(app.cachedList&&!app.cachedAlbumOpen&&app.cachedGroupTicket&&!app.cachedSingleTotal)
      color:manageTap.pressed?menuPressed:menuSurface;border.color:menuEdge;border.width:1
      Loader {visible:app.batchList;x:14;y:11;width:22;height:22;sourceComponent:glyph;property string symbol:"download";property color ink:primary}
      Text {font.family:app.uiFont;anchors.centerIn:parent;anchors.horizontalCenterOffset:app.batchList?12:0;color:primary;font.pixelSize:18
       text:app.batchList?(batchRunning?"缓存中":"缓存全部"):app.selectingCache?"取消":"多选"}
-     MouseArea {id:manageTap;objectName:"CloudCacheManage";anchors.fill:parent;enabled:!app.batchList||!app.batchRunning
+     MouseArea {id:manageTap;objectName:"CloudCacheManage";anchors.fill:parent;enabled:(!app.batchList||!app.batchRunning)&&!app.cachedSingleJob
       onClicked:{
        if(app.batchList)app.offerBatch(listing==="favorites"?"":playlistId,pageTitle,total);
        else if(app.selectingCache)app.exitCacheSelection();
@@ -2126,14 +2171,16 @@ Rectangle {
       z:rowIndex-results.firstVisible
       width:results.width;height:132;y:results.rowOrigin+rowIndex*132
       visible:rowIndex<results.count&&y+height>results.contentY&&y<results.contentY+results.height
-      sourceComponent:trackRow
+      sourceComponent:app.cachedRowKind(rowIndex)==="album"?localAlbumRow:trackRow
      }
     }
    }
    Component {id:localAlbumRow
     Rectangle {width:results.width;height:132;color:albumHit.pressed?menuPressed:app.coverList?"#0cffffff":"transparent"
      readonly property int index:parent?parent.rowIndex:-1
-     property var rowData:app.rows[index]||({id:"",name:"",artist:"",coverId:"",songCount:0,source:""})
+     property var currentRow:app.rows.catalog?app.peekCatalogRow(index):app.rows[index]
+     property var rowData:currentRow||({id:"",name:"",artist:"",coverId:"",songCount:0,source:""})
+     readonly property bool inViewport:visible&&parent&&parent.y+height>results.contentY&&parent.y<results.contentY+results.height
      Item {x:18;y:32;width:68;height:68;rotation:-5
       Rectangle {anchors.fill:parent;radius:5;color:menuSurface}
       Loader {anchors.centerIn:parent;width:28;height:28;sourceComponent:glyph;property string symbol:"music";property color ink:secondary}
@@ -2752,6 +2799,14 @@ Rectangle {
  property var cachedAlbums:[]
  property bool cachedHasGroups:false
  property int cachedLoadToken:0
+ property string cachedFlatTicket:""
+ property string cachedGroupTicket:""
+ property string cachedGroupTracksTicket:""
+ property int cachedGroupTotal:0
+ property int cachedGroupTracksTotal:0
+ property int cachedSingleTotal:0
+ property int cachedAlbumLoadToken:0
+ property bool cachedSingleJob:false
  property bool localList:page==="list"&&listing==="local"
  property bool localAlbumOpen:false
  property var localAlbums:[]
@@ -2767,6 +2822,10 @@ Rectangle {
  property bool batchRunning:!!cacheBatch.running
  property bool showBatch:!!cacheBatch.status&&(cachedList||batchList||playlistList)&&!selectingCache
  property bool selectedPage:{
+  if(listing==="cached"&&!cachedAlbumOpen&&cachedGroupTicket){
+   if(!selectingCache||!cachedSingleTotal)return false;
+   return selectedCacheIds.length>=Math.min(cachedSingleTotal,500);
+  }
   var list=listing==="cached"?cachedSelectableTracks():rows;
   if(!list.length||!selectingCache||selectedCacheIds.length<Math.min(list.length,500))return false;
   if(rows.catalog||list.length>500)return true;
@@ -2786,7 +2845,22 @@ Rectangle {
   selectedCacheIds=ids;
  }
  function toggleCachePage(){
-  if(catalogJob||!selectingCache)return;
+  if(catalogJob||cachedSingleJob||!selectingCache)return;
+  if(listing==="cached"&&!cachedAlbumOpen&&cachedGroupTicket){
+   if(selectedPage){selectedCacheIds=[];notice="";return;}
+   cachedSingleJob=true;
+   request("GET","cached-single-ids/"+cachedGroupTicket,null,function(code,text){
+    cachedSingleJob=false;
+    if(!visible||!cachedList)return;
+    if(code!==200){notice="本地下载读取失败";return;}
+    try{
+     var d=JSON.parse(text),ids=d.ids||[];
+     selectedCacheIds=ids.slice(0,500).map(function(x){return String(x);});
+     if(ids.length>500)notice="一次最多选择 500 首";
+    }catch(e){notice="本地下载读取失败";}
+   });
+   return;
+  }
   if(rows.catalog){
    if(!catalogWindow||catalogWindow.failed||!rows.length)return;
    if(selectedPage){selectedCacheIds=[];notice="";return;}
@@ -3049,8 +3123,17 @@ Rectangle {
    var cache=JSON.parse(r);
    cachedCount=cache.total||0;cachedBytes=cache.bytes||0;
    if(visible&&cachedList){
-    if(cache.catalog!==undefined)readCachedGrouped(cache.catalog,cachedCount);
-    else{var model=cachedGroupModel(cache.items||[]);cancelCatalog();cachedAlbums=model.rows;cachedHasGroups=model.groups.length>0;cachedAlbumOpen=false;cachedAlbumName="";rows=cachedAlbums;total=cachedCount;offset=cache.offset||0;results.positionViewAtBeginning();}
+    cachedAlbumOpen=false;cachedAlbumName="";cachedAlbumLoadToken++;
+    if(cache.groups!==undefined&&cache.groupTracks!==undefined){
+     cachedFlatTicket=cache.catalog||"";cachedGroupTicket=cache.groups;cachedGroupTracksTicket=cache.groupTracks;
+     cachedGroupTotal=cache.groupTotal||0;cachedGroupTracksTotal=cache.groupTracksTotal||0;
+     cachedSingleTotal=cache.singles||0;cachedHasGroups=(cache.albums||0)>0;
+     readCatalog(cachedGroupTicket,cachedGroupTotal,false);total=cachedCount;
+    }else{
+     cachedFlatTicket="";cachedGroupTicket="";cachedGroupTracksTicket="";cachedGroupTotal=0;cachedGroupTracksTotal=0;cachedSingleTotal=0;
+     if(cache.catalog!==undefined)readCachedGrouped(cache.catalog,cachedCount);
+     else{var model=cachedGroupModel(cache.items||[]);cancelCatalog();cachedAlbums=model.rows;cachedHasGroups=model.groups.length>0;cachedAlbumOpen=false;cachedAlbumName="";rows=cachedAlbums;total=cachedCount;offset=cache.offset||0;results.positionViewAtBeginning();}
+    }
    }
    if(k==="delete-cache"){
     exitCacheSelection();
@@ -3137,7 +3220,7 @@ Rectangle {
   visible:app.selectingCache&&app.cachedList;x:18;y:698;width:444;height:82;radius:30;z:9
   color:sheetInk;border.width:1;border.color:menuEdge
   MouseArea {anchors.fill:parent}
-  Text {x:18;height:82;width:144;verticalAlignment:Text.AlignVCenter;horizontalAlignment:Text.AlignHCenter;font.family:app.uiFont;font.pixelSize:21;color:primary;text:app.selectedPage?"取消全选":app.cachedList&&!app.cachedAlbumOpen&&app.cachedHasGroups?(app.cachedSelectableTracks().length>500?"选满 500 首":"全选单曲"):(rows.length>500?"选满 500 首":"全选")
+  Text {x:18;height:82;width:144;verticalAlignment:Text.AlignVCenter;horizontalAlignment:Text.AlignHCenter;font.family:app.uiFont;font.pixelSize:21;color:primary;text:app.selectedPage?"取消全选":app.cachedList&&!app.cachedAlbumOpen&&app.cachedHasGroups?((app.cachedGroupTicket?app.cachedSingleTotal:app.cachedSelectableTracks().length)>500?"选满 500 首":"全选单曲"):(rows.length>500?"选满 500 首":"全选")
    MouseArea {objectName:"CloudSelectPage";anchors.fill:parent;onClicked:app.toggleCachePage()}
   }
   Rectangle {x:184;y:12;width:244;height:58;radius:29;color:deleteTap.pressed?menuPressed:dangerWash;opacity:deleteTap.enabled?1:.5

@@ -6,11 +6,16 @@
  * supply a generation, offset and optional row count, never a path.
  * A reader holds one inode while the worker publishes a new generation. */
 #define CATALOG_PATH NROOT "/cached.index"
+#define CATALOG_GROUPS_PATH CATALOG_PATH ".groups"
+#define CATALOG_TRACKS_PATH CATALOG_PATH ".tracks"
 #define CATALOG_BLOCK 32
 #define CATALOG_BYTES 32768
 #define CATALOG_ROWS 1000000
+#define CATALOG_GROUP_ROWS 5000
 #define CATALOG_RADIUS 3
 struct catalog_header {char ticket[32];uint32_t count;};
+struct catalog_group_result {char groups[32],tracks[32];uint32_t group_total,singles,album_count,track_total;};
+static bool catalog_build_groups(const char *flat_ticket,struct catalog_group_result *result);
 static struct {struct catalog_header file;int base;} catalog;
 
 static int catalog_compare(const void *a,const void *b){return strcmp(a,b);}
@@ -216,6 +221,43 @@ static bool catalog_offsets(FILE *out,uint32_t index,uint32_t *offsets,unsigned 
     return !fseek(out,at,SEEK_SET)&&fwrite(offsets,sizeof(*offsets),n,out)==n&&
            !fseek(out,resume,SEEK_SET);
 }
+static bool catalog_write_snapshot(const char *path,const char *ticket,cJSON **rows,uint32_t count){
+    if(!path||!ticket||!*ticket||strlen(ticket)>=sizeof(((struct catalog_header *)0)->ticket)||
+       !rows||!count||count>CATALOG_ROWS)return false;
+    char part[512];
+    if(snprintf(part,sizeof(part),"%s.part",path)>=(int)sizeof(part))return false;
+    struct catalog_header header={0};
+    snprintf(header.ticket,sizeof(header.ticket),"%s",ticket);
+    uint32_t positions[CATALOG_OFFSETS];
+    unsigned pending=0;
+    FILE *out=catalog_scratch(part);
+    if(!out)return false;
+    long start=(long)(sizeof(header)+(count+1)*sizeof(*positions));
+    bool ok=catalog_space((uint32_t)start)&&!fseek(out,start,SEEK_SET);
+    for(uint32_t i=0;ok&&i<count;i++){
+        char *json=cJSON_PrintUnformatted(rows[i]);
+        long pos=ftell(out);
+        ok=json&&pos>=start&&(uint64_t)pos<=UINT32_MAX&&catalog_write_row(out,json);
+        free(json);
+        if(!ok)break;
+        positions[pending++]=(uint32_t)pos;header.count++;
+        if(pending==CATALOG_OFFSETS){
+            long next=ftell(out);
+            ok=next>pos&&(uint64_t)next<=UINT32_MAX&&catalog_space((uint32_t)next)&&
+               catalog_offsets(out,header.count-pending,positions,pending,next);
+            pending=0;
+        }
+    }
+    long end=ftell(out);
+    positions[pending]=(uint32_t)end;
+    ok=ok&&end>=start&&(uint64_t)end<=UINT32_MAX&&catalog_space((uint32_t)end)&&
+       catalog_offsets(out,header.count-pending,positions,pending+1,end)&&
+       !fseek(out,0,SEEK_SET)&&fwrite(&header,sizeof(header),1,out)==1&&!ferror(out);
+    if(fclose(out))ok=false;
+    if(ok&&rename(part,path))ok=false;
+    if(!ok)unlink(part);
+    return ok;
+}
 static cJSON *catalog_build(void){
     struct catalog_order order={0};
     struct catalog_header header={0};
@@ -276,14 +318,23 @@ static cJSON *catalog_build(void){
        rename(CATALOG_PATH ".part",CATALOG_PATH)){
         unlink(CATALOG_PATH ".part");cJSON_Delete(summary);return NULL;
     }
+    struct catalog_group_result groups={0};
+    if(catalog_build_groups(header.ticket,&groups)){
+        cJSON_AddStringToObject(summary,"groups",groups.groups);
+        cJSON_AddStringToObject(summary,"groupTracks",groups.tracks);
+        cJSON_AddNumberToObject(summary,"groupTotal",groups.group_total);
+        cJSON_AddNumberToObject(summary,"albums",groups.album_count);
+        cJSON_AddNumberToObject(summary,"singles",groups.singles);
+        cJSON_AddNumberToObject(summary,"groupTracksTotal",groups.track_total);
+    }
     return summary;
 }
-static FILE *catalog_current(struct catalog_header *h){
+static FILE *catalog_current_path(const char *path,struct catalog_header *h){
     int flags=O_RDONLY|O_NOFOLLOW|O_CLOEXEC;
 #ifdef _WIN32
     flags|=O_BINARY;
 #endif
-    int fd=open(CATALOG_PATH,flags);
+    int fd=open(path,flags);
     if(fd<0)return NULL;
     FILE *f=fdopen(fd,"rb");
     if(!f){close(fd);return NULL;}
@@ -293,11 +344,17 @@ static FILE *catalog_current(struct catalog_header *h){
     }
     return f;
 }
+static FILE *catalog_current(struct catalog_header *h){
+    return catalog_current_path(CATALOG_PATH,h);
+}
 static FILE *catalog_open(const char *ticket,struct catalog_header *h){
     if(!ticket||!*ticket||strlen(ticket)>=sizeof(h->ticket))return NULL;
-    FILE *f=catalog_current(h);
-    if(f&&strcmp(h->ticket,ticket)){fclose(f);return NULL;}
-    return f;
+    const char *paths[]={CATALOG_PATH,CATALOG_GROUPS_PATH,CATALOG_TRACKS_PATH};
+    for(unsigned i=0;i<sizeof(paths)/sizeof(paths[0]);i++){
+        FILE *f=catalog_current_path(paths[i],h);
+        if(f){if(!strcmp(h->ticket,ticket))return f;fclose(f);}
+    }
+    return NULL;
 }
 #ifdef ZX300_RUST_LITE
 /* Expand only this requested window. Retain the old byte cap even when
@@ -420,6 +477,137 @@ static cJSON *catalog_rows(FILE *f,const struct catalog_header *h,int start,unsi
     cJSON *rows=cJSON_Parse(json);free(json);
     if(!cJSON_IsArray(rows)){cJSON_Delete(rows);return NULL;}
     return rows;
+}
+struct catalog_group_build {const char *name,*artist;uint32_t start,count;};
+static int catalog_album_row_compare(const void *a,const void *b){
+    cJSON *x=*(cJSON* const*)a,*y=*(cJSON* const*)b;
+    int c=strcmp(nstr(x,"artist"),nstr(y,"artist"));if(c)return c;
+    c=strcmp(nstr(x,"album"),nstr(y,"album"));if(c)return c;
+    return strcmp(nstr(x,"id"),nstr(y,"id"));
+}
+static int catalog_song_name_compare(const void *a,const void *b){
+    cJSON *x=*(cJSON* const*)a,*y=*(cJSON* const*)b;
+    int c=strcmp(nstr(x,"name"),nstr(y,"name"));if(c)return c;
+    return strcmp(nstr(x,"id"),nstr(y,"id"));
+}
+static int catalog_group_order_compare(const void *a,const void *b){
+    const struct catalog_group_build *x=a,*y=b;
+    int c=strcmp(x->name,y->name);if(c)return c;
+    c=strcmp(x->artist,y->artist);if(c)return c;
+    return x->start<y->start?-1:x->start>y->start?1:0;
+}
+static bool catalog_build_groups(const char *flat_ticket,struct catalog_group_result *result){
+    memset(result,0,sizeof(*result));
+    struct catalog_header h;
+    FILE *f=catalog_current_path(CATALOG_PATH,&h);
+    if(!f||strcmp(h.ticket,flat_ticket)||!h.count||h.count>CATALOG_GROUP_ROWS){if(f)fclose(f);return false;}
+    cJSON *all=cJSON_CreateArray();if(!all){fclose(f);return false;}
+    bool ok=true;
+    for(uint32_t at=0;ok&&at<h.count;){
+        uint32_t want=h.count-at<CATALOG_BLOCK?h.count-at:CATALOG_BLOCK;
+        cJSON *page=catalog_rows(f,&h,(int)at,want);
+        int n=page?cJSON_GetArraySize(page):0;
+        if(!page||!n){ok=false;cJSON_Delete(page);break;}
+        while(cJSON_GetArraySize(page)){
+            cJSON *row=cJSON_DetachItemFromArray(page,0);
+            cJSON_AddItemToArray(all,row);
+        }
+        cJSON_Delete(page);at+=(uint32_t)n;
+    }
+    if(fclose(f))ok=false;
+    cJSON **albums=NULL,**singles=NULL,**roots=NULL,**tracks=NULL;
+    struct catalog_group_build *groups=NULL;
+    uint32_t na=0,ns=0,ng=0,track_count=0;
+    if(ok){
+        albums=calloc(h.count,sizeof(*albums));
+        singles=calloc(h.count,sizeof(*singles));
+        groups=calloc(h.count,sizeof(*groups));
+        if(!albums||!singles||!groups)ok=false;
+    }
+    if(ok){
+        for(uint32_t i=0;i<h.count;i++){
+            cJSON *row=cJSON_GetArrayItem(all,(int)i);
+            if(*nstr(row,"album"))albums[na++]=row;else singles[ns++]=row;
+        }
+        qsort(albums,na,sizeof(*albums),catalog_album_row_compare);
+        for(uint32_t i=0;i<na;){
+            uint32_t j=i+1;
+            while(j<na&&!strcmp(nstr(albums[i],"artist"),nstr(albums[j],"artist"))&&
+                  !strcmp(nstr(albums[i],"album"),nstr(albums[j],"album")))j++;
+            if(j-i>1)groups[ng++]=(struct catalog_group_build){nstr(albums[i],"album"),nstr(albums[i],"artist"),i,j-i};
+            else singles[ns++]=albums[i];
+            i=j;
+        }
+        qsort(groups,ng,sizeof(*groups),catalog_group_order_compare);
+        qsort(singles,ns,sizeof(*singles),catalog_song_name_compare);
+        for(uint32_t i=0;i<ng;i++)track_count+=groups[i].count;
+        roots=malloc((ng+ns)*sizeof(*roots));
+        tracks=track_count?malloc(track_count*sizeof(*tracks)):NULL;
+        if(!roots||(track_count&&!tracks))ok=false;
+    }
+    uint32_t root_count=0,track_at=0;
+    for(uint32_t gi=0;ok&&gi<ng;gi++){
+        struct catalog_group_build *g=&groups[gi];
+        cJSON *row=cJSON_CreateObject();
+        if(!row){ok=false;break;}
+        cJSON *first=albums[g->start];
+        if(!cJSON_AddStringToObject(row,"kind","album")||
+           !cJSON_AddStringToObject(row,"id",nstr(first,"id"))||
+           !cJSON_AddStringToObject(row,"name",g->name)||
+           !cJSON_AddStringToObject(row,"artist",g->artist)||
+           !cJSON_AddStringToObject(row,"coverId",nstr(first,"id"))||
+           !cJSON_AddStringToObject(row,"source","本地下载")||
+           !cJSON_AddNumberToObject(row,"songCount",g->count)||
+           !cJSON_AddNumberToObject(row,"trackStart",track_at)||
+           !cJSON_AddNumberToObject(row,"trackCount",g->count)){
+            cJSON_Delete(row);ok=false;break;
+        }
+        roots[root_count++]=row;
+        for(uint32_t k=0;k<g->count;k++)tracks[track_at++]=albums[g->start+k];
+    }
+    if(ok)for(uint32_t i=0;i<ns;i++)roots[root_count++]=singles[i];
+    struct catalog_group_result built={0};
+    if(ok){
+        snprintf(built.groups,sizeof(built.groups),"%s1",flat_ticket);
+        snprintf(built.tracks,sizeof(built.tracks),"%s2",flat_ticket);
+        if(track_count&&!catalog_write_snapshot(CATALOG_TRACKS_PATH,built.tracks,tracks,track_count))ok=false;
+        if(ok&&!catalog_write_snapshot(CATALOG_GROUPS_PATH,built.groups,roots,root_count))ok=false;
+    }
+    if(ok){
+        built.group_total=root_count;built.singles=ns;built.album_count=ng;built.track_total=track_count;
+        *result=built;
+    }
+    for(uint32_t i=0;i<root_count&&i<ng;i++)cJSON_Delete(roots[i]);
+    free(albums);free(singles);free(groups);free(roots);free(tracks);cJSON_Delete(all);
+    return ok;
+}
+static char *catalog_single_ids(const char *ticket){
+    struct catalog_header h;
+    FILE *f=catalog_open(ticket,&h);if(!f)return NULL;
+    cJSON *ids=cJSON_CreateArray(),*out=cJSON_CreateObject();
+    bool ok=ids&&out;
+    for(uint32_t at=0;ok&&at<h.count;){
+        cJSON *page=catalog_rows(f,&h,(int)at,CATALOG_BLOCK);
+        int n=page?cJSON_GetArraySize(page):0;
+        if(!page||!n){ok=false;cJSON_Delete(page);break;}
+        for(int i=0;i<n;i++){
+            cJSON *row=cJSON_GetArrayItem(page,i);
+            if(strcmp(nstr(row,"kind"),"album")){
+                cJSON *id=cJSON_CreateString(nstr(row,"id"));
+                if(!id||!cJSON_AddItemToArray(ids,id)){cJSON_Delete(id);ok=false;break;}
+            }
+        }
+        cJSON_Delete(page);at+=(uint32_t)n;
+    }
+    fclose(f);
+    if(ok){
+        cJSON_AddNumberToObject(out,"total",cJSON_GetArraySize(ids));
+        if(!cJSON_AddItemToObject(out,"ids",ids))ok=false;
+        ids=NULL;
+    }
+    char *data=ok?cJSON_PrintUnformatted(out):NULL;
+    cJSON_Delete(out);cJSON_Delete(ids);
+    return data;
 }
 static bool catalog_window(FILE *f,const struct catalog_header *h,int index,const char *id,bool restart){
     if(index<0||index>=(int)h->count||!cache_id(id))return false;
