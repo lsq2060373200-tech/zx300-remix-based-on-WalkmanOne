@@ -83,9 +83,9 @@ for n,data in fonts.items():add('contents/.astrapod-zx300/fonts-r14/'+n,data)
 add('contents/.astrapod-zx300/fonts-r14/OPEN-FONT-SUBSTITUTIONS.txt',b'Legacy Helvetica filenames contain open Noto Sans replacements, not Apple fonts. See LICENSE-Noto.txt. Some theme metrics differ.\n')
 for f in (R/'LICENSES').iterdir():
  if f.is_file():copy(B+'licenses/'+f.name,f)
-if a.wifi_dir and B+'licenses/the player app-WiFi-GPL-2.0.txt' not in files:
+if a.wifi_dir and B+'licenses/Cinder-WiFi-GPL-2.0.txt' not in files:
  raise ValueError('WiFi GPL-2.0 text is missing from LICENSES/')
-if a.wifi_dir and B+'licenses/the player app-WiFi-NOTICE.txt' not in files:
+if a.wifi_dir and B+'licenses/Cinder-WiFi-NOTICE.txt' not in files:
  raise ValueError('WiFi third-party notices are missing from LICENSES/')
 for tree,prefix in [(w/'build/pan-r22/curl-8.23.0','curl'),(w/'build/pan-r22/mbedtls-3.6.8','MbedTLS'),(w/'build/pan-r22/cjson-1.7.19','cJSON')]:
  for f in tree.iterdir():
