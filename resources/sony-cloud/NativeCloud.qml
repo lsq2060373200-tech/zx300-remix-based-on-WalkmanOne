@@ -773,7 +773,7 @@ Rectangle {
  readonly property int localAlbumPixels:64
  readonly property bool indexedLyrics:!!sessionData.lyricCues
  readonly property bool compactLyrics:boundedArtwork||indexedLyrics
- readonly property bool deferCatalogLyrics:compactLyrics&&(!visible||page!=="lyrics"||analysisOpen)
+ readonly property bool deferCatalogLyrics:compactLyrics&&(!visible||page!=="lyrics")
  onDeferCatalogLyricsChanged:if(lyricReady&&(visible||deferCatalogLyrics))syncLyrics()
  property bool coverList:page==="list"||page==="queue"
  property real contentInset:coverList?0:24
@@ -1141,7 +1141,7 @@ Rectangle {
   if(closing)return;
   closing=true;fmReset();resetPoll();actionQueue=[];
   closePageLoad();
-  forgetTarget=null;cancelRestore();firstStatus=false;accountAfterConnect=false;cachePrompt=null;exitCacheSelection();closeAnalyzer();clearCacheConfirm=false;coverMode=false;loginPolling=false;keyboard=false;
+  forgetTarget=null;cancelRestore();firstStatus=false;accountAfterConnect=false;cachePrompt=null;exitCacheSelection();clearCacheConfirm=false;coverMode=false;loginPolling=false;keyboard=false;
   // Keep the Sony controls covered until the service confirms audio release.
   function finish(ok){
    closing=false;
@@ -1241,7 +1241,7 @@ Rectangle {
   page=p;pageTitle=title;keyboard=false;if(pageJumpMode)closePageJump();notice="";motion=1;
   if(mediaPage)transition.stop();else transition.restart();
  }
- function back(){if(forgetTarget){forgetTarget=null;return;}if(waveWide){waveView.item.wide=false;return;}if(cachePrompt){cachePrompt=null;return;}if(selectingCache){exitCacheSelection();return;}if(analysisOpen){analyzerLoader.item.closeView();return;}if(playerMenu){playerMenu=false;return;}if(clearCacheConfirm){clearCacheConfirm=false;return;}if(page==="list"&&cachedAlbumOpen){closeCachedAlbum();return;}if(page==="list"&&localAlbumOpen){closeLocalAlbum();return;}if(coverMode){coverMode=false;return;}if(fmMode){if(page!=="player")go("player","正在播放");return;}keyboard=false;if(pageJumpMode)closePageJump();wifiPasswordMode=false;wifiPasswordText="";wifiTarget="";editor.text=searchText.text;modal=false;loginPolling=false;if(history.length){var h=history.slice(),last=h.pop();history=h;waveStartIndex=last.waveIndex||0;page=last.page;pageTitle=last.title;rows=last.rows;listing=last.listing;offset=last.offset;total=last.total;activeSearchQuery=last.searchQuery||"";playlistId=last.playlistId;if(cachedList&&last.scroll)results.contentY=results.originY+last.scroll;}else{page="home";pageTitle="网易云音乐";}motion=-1;transition.restart();}
+ function back(){if(forgetTarget){forgetTarget=null;return;}if(waveWide){waveView.item.wide=false;return;}if(cachePrompt){cachePrompt=null;return;}if(selectingCache){exitCacheSelection();return;}if(playerMenu){playerMenu=false;return;}if(clearCacheConfirm){clearCacheConfirm=false;return;}if(page==="list"&&cachedAlbumOpen){closeCachedAlbum();return;}if(page==="list"&&localAlbumOpen){closeLocalAlbum();return;}if(coverMode){coverMode=false;return;}if(fmMode){if(page!=="player")go("player","正在播放");return;}keyboard=false;if(pageJumpMode)closePageJump();wifiPasswordMode=false;wifiPasswordText="";wifiTarget="";editor.text=searchText.text;modal=false;loginPolling=false;if(history.length){var h=history.slice(),last=h.pop();history=h;waveStartIndex=last.waveIndex||0;page=last.page;pageTitle=last.title;rows=last.rows;listing=last.listing;offset=last.offset;total=last.total;activeSearchQuery=last.searchQuery||"";playlistId=last.playlistId;if(cachedList&&last.scroll)results.contentY=results.originY+last.scroll;}else{page="home";pageTitle="网易云音乐";}motion=-1;transition.restart();}
  function chooseTab(t){
   if(fmMode){go("player","正在播放");return;}
   playerMenu=false;clearCacheConfirm=false;coverMode=false;tab=t;history=[];keyboard=false;if(pageJumpMode)closePageJump();loginPolling=false;notice="";rows=[];total=0;offset=0;page=["home","search","library","settings"][t];pageTitle=["网易云音乐","搜索","我的音乐","设置"][t];motion=1;transition.restart();if(t===2&&networkConnected&&!clockNeedsSync&&!pending&&!sessionData.busy&&sessionData.savedAccount!==false&&!sessionData.accountExpired){wantAccount();restoreSession(sessionData,false);}}
@@ -1868,12 +1868,12 @@ Rectangle {
   opacity:app.coverMode?(status===Image.Ready?1:0):coverPosition.reveal*coverPosition.jacketOpacity
   x:app.coverMode?0:34*(1-playerReveal);y:app.coverMode?0:capsuleOriginY*(1-playerReveal)
   transformOrigin:Item.TopLeft;scale:app.coverMode?1:52/480+(1-52/480)*playerReveal
-  visible:app.playerBoundedArt&&!app.analysisOpen
+  visible:app.playerBoundedArt
   asynchronous:true;cache:false;fillMode:Image.PreserveAspectCrop
   // A temporary visibility edge during reparenting must not reload the file.
   // A catalog list can make boundedArtwork true while a network song is
   // playing; the active song must still show its own cover in that state.
-  readonly property string targetArt:app.visible&&app.mediaPage&&app.playerBoundedArt&&!app.analysisOpen&&
+  readonly property string targetArt:app.visible&&app.mediaPage&&app.playerBoundedArt&&
        app.song.id?(app.playerArtURL||app.art(app.playerArtKey)):""
   property int pressure:2
   property int decodePixels:0
@@ -1906,7 +1906,7 @@ Rectangle {
  Image {id:heldCover;objectName:"CloudHeldCover";width:480;height:480
   x:catalogCover.x;y:catalogCover.y;z:-2
   transformOrigin:Item.TopLeft;scale:catalogCover.scale
-  visible:app.playerBoundedArt&&!app.analysisOpen&&!app.coverMode&&!!coverPosition.heldArt&&catalogCover.status!==Image.Ready
+  visible:app.playerBoundedArt&&!app.coverMode&&!!coverPosition.heldArt&&catalogCover.status!==Image.Ready
   opacity:coverPosition.reveal*coverPosition.jacketOpacity
   cache:false;asynchronous:true;fillMode:Image.PreserveAspectCrop
   source:coverPosition.heldArt
@@ -2795,7 +2795,7 @@ Rectangle {
   Text {id:playerTitle;font.family:app.uiFont;x:34;y:444;width:345;text:song.name||"未知歌曲";textFormat:Text.PlainText;color:"white";font.pixelSize:29;font.bold:true;elide:Text.ElideRight}
   Text {id:playerArtist;objectName:"CloudPlayerArtist";font.family:app.uiFont;x:34;y:483;width:345;textFormat:Text.PlainText;text:app.fillingAudio?app.bufferingText():(song.artist||"")+(song.album?" · "+song.album:"")+(player.offline?" · 离线":"");color:"#ccffffff";font.pixelSize:21;elide:Text.ElideRight}
   Text {id:playerLyric;objectName:"CloudPlayerLyric";x:34;y:508;width:412;height:22
-   visible:page==="player"&&!app.analysisOpen&&!app.coverMode&&!!app.song.id
+   visible:page==="player"&&!app.coverMode&&!!app.song.id
    // Binding the index to the string, rather than the polling object, keeps
    // unchanged lyrics indexed across status deltas. Release it on page exit.
    readonly property string raw:visible&&app.compactLyrics?(app.sessionData.lyrics||""):""
@@ -3260,33 +3260,10 @@ Rectangle {
   }catch(e){notice="缓存列表读取失败，请重试";}
  }
  property bool playerMenu:false
- property bool analysisOpen:false
- property var analysisSony:null
- function openAnalyzer(provider){
-  if(analysisOpen)return;
-  analysisSony=provider;
-  analysisOpen=true;
- }
- function closeAnalyzer(){analysisOpen=false;analysisSony=null;}
- function fetchAnalysis(panel,tab,health){
-  request("GET",health?"analysis-health":"analysis/"+tab,null,function(code,text){
-   if(panel&&analyzerLoader.item===panel){
-    if(health)panel.healthReply(code,text);
-    else panel.reply(code,text,tab);
-   }
-  });
- }
- onVisibleChanged:{if(visible)readBattery();if(analysisOpen&&visible===!!analysisSony)closeAnalyzer();if(!visible){
+ onVisibleChanged:{if(visible)readBattery();if(!visible){
   actionQueue=[];cancelCatalog();cacheFetchPending=false;cachePrompt=null;exitCacheSelection();
   history=[];if(rows.catalog)rows=[];
  }}
- Loader {
-  id:analyzerLoader;objectName:"AnalyzerLoader"
-  parent:app.analysisSony?app.parent:app
-  width:480;height:800;z:185
-  active:app.analysisOpen&&(app.visible||!!app.analysisSony)
-  sourceComponent:Component { Analyzer { host:app;sony:app.analysisSony;onDismissed:app.closeAnalyzer() } }
- }
  Rectangle {anchors.fill:parent;visible:playerMenu;z:28;color:curtain
   MouseArea {anchors.fill:parent;onClicked:playerMenu=false}
   Rectangle {x:16;y:352;width:448;height:428;radius:28;color:sheetInk;border.color:menuEdge;border.width:1
@@ -3523,7 +3500,7 @@ Rectangle {
     }
     Text {anchors.centerIn:popupCacheRing;font.family:app.uiFont;font.pixelSize:11;color:primary;text:app.cachePercent>=0?app.cachePercent+"%":"—"}
     Text {font.family:app.uiFont;y:46;width:102;horizontalAlignment:Text.AlignHCenter;font.pixelSize:15;color:secondary;text:app.cacheInfo.phase==="retrying"?"重试中":app.cacheInfo.phase==="failed"?"缓存失败":app.sessionData.audioReconnecting?"重连中":app.sessionData.outputSwitching?"切换中":app.cachePending?"连接中":app.cacheInfo.target==="next"?"下首":app.fillingAudio?"缓冲中":"当前"}
-    MouseArea {objectName:"CloudCacheRingAction";anchors.fill:parent;enabled:app.mediaPage&&!!app.song.id&&!app.pending&&!app.sessionData.busy&&!app.batchRunning&&!app.coverMode&&!app.analysisOpen;onClicked:app.offerCurrentCache()}
+    MouseArea {objectName:"CloudCacheRingAction";anchors.fill:parent;enabled:app.mediaPage&&!!app.song.id&&!app.pending&&!app.sessionData.busy&&!app.batchRunning&&!app.coverMode;onClicked:app.offerCurrentCache()}
    }
    Item {width:102;height:86
     Item {anchors.horizontalCenter:parent.horizontalCenter;y:6;width:40;height:24
