@@ -97,4 +97,4 @@ Wampy 分支的 first_install 事务会把安装阶段的 `HgrmMediaPlayerApp.ap
 
 ## 许可
 
-当前 release 完整包包含 Cinder 的 `wifi/` 组件；该组件按 Cinder 仓库自身说明使用 GPL-2.0，并携带 GPL-2.0 文本、第三方通知和 GPL/LGPL 源码提供说明。当前 WiFi-only 包不包含 Cinder 主程序代码、Cinder 根目录源码归档或 PolyForm Noncommercial 许可；如果以后加入 Cinder 主程序，需要重新按 PolyForm 处理。详见 [Cinder WiFi 组件与许可声明](CINDER_LICENSE.md)。
+当前 release 完整包包含 Cinder 的 `wifi/` 组件；该组件按 Cinder 仓库自身说明使用 GPL-2.0，并携带 GPL-2.0 文本、第三方通知和 GPL/LGPL 源码提供说明。当前 WiFi-only 包不包含 Cinder 主程序代码、Cinder 根目录源码或 PolyForm Noncommercial 许可；如果以后加入 Cinder 主程序，需要重新按 PolyForm 处理。详见 [Cinder WiFi 组件与许可声明](CINDER_LICENSE.md)。

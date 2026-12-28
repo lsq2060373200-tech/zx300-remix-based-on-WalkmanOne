@@ -32,7 +32,7 @@
 - `Cinder-WiFi-*.txt`：wpa_supplicant、iw、OpenSSL、LGPL、curl 等第三方许可证文本；
 - `Cinder-SOURCE-OFFER.txt`：GPL/LGPL 对应源码和构建脚本位置、源码提供说明。
 
-Cinder 主程序的 PolyForm Noncommercial 许可证、Required Notice 和 `cinder-home` 源码不放入本 WiFi-only 包。Cinder WiFi 源码归档只包含 `wifi/` 目录及其构建脚本、补丁和许可文件。
+Cinder 主程序的 PolyForm Noncommercial 许可证、Required Notice 和 `cinder-home` 源码不放入本 WiFi-only 包。Cinder WiFi 源码不另发附件，其 `wifi/` 目录、构建脚本、补丁和许可文件可以从 Cinder 上游 v0.4.6-rc3 获取；源码位置也写在 `Cinder-SOURCE-OFFER.txt`。
 
 ## 源码与构建
 
