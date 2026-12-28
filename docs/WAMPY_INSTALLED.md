@@ -28,7 +28,7 @@ adb shell 'test -e /data/zx300-remix-first/complete && echo REMIX_INSTALLED || e
 
 ## 使用当前 release 的 Wampy 分支
 
-当前预发布包见 [v0.4.0-current.20261228](https://github.com/lsq2060373200-tech/zx300-remix-based-on-WalkmanOne/releases/tag/v0.4.0-current.20261228)。它不携带 Wampy 安装器材料，但这不影响已经安装 Wampy v1.14.1 的设备；Wampy 已经在设备上。
+当前发布包见 [v0.4.0-current.20261228](https://github.com/lsq2060373200-tech/zx300-remix-based-on-WalkmanOne/releases/tag/v0.4.0-current.20261228)。它不携带 Wampy 安装器材料，但这不影响已经安装 Wampy v1.14.1 的设备；Wampy 已经在设备上。
 
 先备份个人文件并停止播放。发布包里的 `zx300-remix-full-current-20261228.zip` 可以直接给 Wampy 分支使用，不需要再执行旧 `0.4.0` core 的第一步。
 

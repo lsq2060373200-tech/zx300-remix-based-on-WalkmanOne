@@ -8,7 +8,7 @@
 
 本页是工程记录，不构成法律意见；公开发布前仍建议让熟悉 GPL 合规的人复核。
 
-当前预发布：<https://github.com/lsq2060373200-tech/zx300-remix-based-on-WalkmanOne/releases/tag/v0.4.0-current.20261228>
+当前发布：<https://github.com/lsq2060373200-tech/zx300-remix-based-on-WalkmanOne/releases/tag/v0.4.0-current.20261228>
 
 ## Cinder WiFi 的构建来源
 
