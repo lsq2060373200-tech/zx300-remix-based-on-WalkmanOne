@@ -17,7 +17,9 @@ fields="""
  property Item shellNativePage:null
  property Item shellEntry:null
  property Item shellWebDav:null
- property Item shellMotion:null"""
+ property Item shellMotion:null
+ property Item shellSearch:null
+ property Item shellDelete:null"""
 if 'property bool shellReady:' not in app:
     fields+='\n property bool shellReady:false'
 app=app.replace('Rectangle {','Rectangle {'+fields,1)
@@ -30,6 +32,8 @@ assert app.count('WaveLibrary { host:app }')==1
 app=app.replace('WaveLibrary { host:app }',wave[wave.index('Item {'):].replace('property var host:null','property var host:app'))
 motion=(r/'resources/astrapod/SonyScrollMotion.qml').read_text(encoding='utf-8')
 track_rows=(r/'resources/astrapod/SonyTrackRows.qml').read_text(encoding='utf-8')
+native_search=(r/'resources/astrapod/SonyNativeSearch.qml').read_text(encoding='utf-8')
+native_delete=(r/'resources/astrapod/SonyNativeDelete.qml').read_text(encoding='utf-8')
 # The device receives one authored source string. Inline the component once
 # so each new TrackView instantiates compiled QML instead of reparsing it.
 assert motion.count('SonyTrackRows {}') == 1
@@ -51,11 +55,13 @@ function mounted(item,name){
 function complete(a){
  if(!a||a.objectName!=="ZX300NativeCloud"||a.parent!==root||
     a.shellFingerprint!==fingerprint||a.api!==launchUrl.slice(0,-4))return false;
- var b=a.shellNativePage,e=a.shellEntry,d=a.shellWebDav,m=a.shellMotion;
+ var b=a.shellNativePage,e=a.shellEntry,d=a.shellWebDav,m=a.shellMotion,s=a.shellSearch,del=a.shellDelete;
  return mounted(b,"ZX300SonyNativePageBridge")&&b.nativeApp===a&&b.swipe===swipeItem&&!b.stopped&&
         mounted(e,"ZX300SonyCloudEntry")&&e.nativeApp===a&&e.swipe===swipeItem&&e.launchUrl===launchUrl&&
         mounted(d,"ZX300SonyWebDavEntry")&&d.nativeApp===a&&d.swipe===swipeItem&&
-        mounted(m,"ZX300SonyScrollMotion")&&m.swipe===swipeItem&&m.style===viewstyle&&m.preserveNativePageMotion===true;
+        mounted(m,"ZX300SonyScrollMotion")&&m.swipe===swipeItem&&m.style===viewstyle&&m.preserveNativePageMotion===true&&
+        mounted(s,"ZX300SonyNativeSearch")&&s.nativeApp===a&&s.swipe===swipeItem&&
+        mounted(del,"ZX300SonyNativeDelete")&&del.nativeApp===a&&del.swipe===swipeItem;
 }
 // A late acknowledgement may redeliver the same shell. Preserve all live
 // objects and acknowledge this delivery's tag only after validating the set.
@@ -79,6 +85,8 @@ for(var i=0,count=old.length;i<count;i++){
  reclaim(owner,owner.shellWebDav,"ZX300SonyWebDavEntry");
  reclaim(owner,owner.shellNativePage,"ZX300SonyNativePageBridge");
  reclaim(owner,owner.shellMotion,"ZX300SonyScrollMotion");
+ reclaim(owner,owner.shellSearch,"ZX300SonyNativeSearch");
+ reclaim(owner,owner.shellDelete,"ZX300SonyNativeDelete");
 }
 for(var i=0;i<old.length;i++){
  if(old[i].objectName==="ZX300NativeCloud"&&old[i].shellReady===true)old[i].shellReady=false;
@@ -103,6 +111,10 @@ motion.style=viewstyle;app.shellMotion=motion;
 function findTouch(o,d){if(!o||d>3)return null;if(o.objectName==="SwipeGrid")return o;var c=o.children||[];for(var i=0;i<c.length;i++){var t=findTouch(c[i],d+1);if(t)return t;}return null;}
 motion.touchGrid=findTouch(root,0);
 motion.refresh();
+var s=Qt.createQmlObject('''+qml_json(native_search)+''',root,"ZX300SonyNativeSearch.qml");
+s.rootItem=root;s.swipe=swipeItem;s.nativeApp=app;app.shellSearch=s;s.attach();
+var del=Qt.createQmlObject('''+qml_json(native_delete)+''',root,"ZX300SonyNativeDelete.qml");
+del.rootItem=root;del.swipe=swipeItem;del.nativeApp=app;app.shellDelete=del;del.attach();
 if(!complete(app))return "ZX300_CLOUD_ERROR: incomplete shell";
 app.shellReady=true;
 if(app.shellReady!==true)return "ZX300_CLOUD_ERROR: missing completion mark";
