@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: MIT
-// Experimental "delete current track" entry on Sony's native player page.
-// The actual switch/delete/scan sequence runs in a service script so the
-// player is never asked to unlink the file it still owns.
+// Experimental native delete-current entry.  It adds a row to Sony's stock
+// OptionMenu on the player screen, then runs the switch/delete/scan worker.
 import QtQuick 2.3
 
 Rectangle {
@@ -16,49 +15,120 @@ Rectangle {
     property var rootItem: null
     property var swipe: null
     property var nativeApp: null
-    property var page: null
+    property var optionButton: null
+    property var optionMenu: null
+    property var optionList: null
+    property bool menuPatched: false
     property string phase: "idle"
     property string message: ""
     property bool started: false
 
-    function findPage() {
-        if (!swipe || !swipe.children || !swipe.children.length) return null;
-        var viewport = swipe.children[0];
-        var area = viewport && viewport.children && viewport.children[0];
-        var pages = area && area.children;
-        if (!pages) return null;
-        for (var i = 0; i < pages.length; i++) {
-            var p = pages[i] && pages[i].item ? pages[i].item : null;
-            if (p && p.objectName === "MusicPlayer") return p;
+    function childNamed(o, name) {
+        if (!o) return null;
+        var c = o.children || [];
+        for (var i = 0; i < c.length; i++) {
+            if (String(c[i].objectName || "") === name) return c[i];
+            var r = childNamed(c[i], name);
+            if (r) return r;
+        }
+        return null;
+    }
+
+    function findOptionButton() {
+        if (!rootItem) return null;
+        var q = [rootItem], seen = 0;
+        while (q.length && seen < 20000) {
+            var p = q.shift(); seen++;
+            if (!p) continue;
+            if (p.visible && p.properties && String(p).indexOf("NavigationBar_") >= 0 && p.properties.OptionButton && p.properties.OptionButton.Enabled) {
+                var b = childNamed(p, "OptionButton");
+                if (b) return b;
+            }
+            var c = p.children || [];
+            for (var i = 0; i < c.length; i++) q.push(c[i]);
         }
         return null;
     }
 
     function attach() {
-        var p = findPage();
-        if (p === page) return;
-        page = p;
-        if (page) {
-            button.parent = page;
-            button.x = Math.max(0, page.width - 88);
-            button.y = 16;
-            button.z = 50;
-            page.visibleChanged.connect(function() { button.visible = page.visible && !deleteRoot.visible; });
+        if (!rootItem) return;
+        var b = findOptionButton();
+        if (!b || b === optionButton) return;
+        optionButton = b;
+        try { b.clicked.connect(deleteRoot.optionClicked); } catch (e) {}
+    }
+
+    Timer { id: attachTimer; interval: 300; repeat: true; running: true; onTriggered: deleteRoot.attach() }
+    Component.onCompleted: attach()
+
+    function optionClicked() {
+        if (String(screenController.currentScreenID).indexOf("MusicPlayer") !== 0) return;
+        menuTimer.attempts = 0;
+        menuTimer.restart();
+    }
+
+    Timer {
+        id: menuTimer
+        interval: 80
+        repeat: true
+        running: false
+        property int attempts: 0
+        onTriggered: {
+            if (deleteRoot.patchMenu()) {
+                stop();
+            } else {
+                attempts++;
+                if (attempts > 25) stop();
+            }
         }
     }
 
-    Timer { id: attachTimer; interval: 500; repeat: true; running: true; onTriggered: deleteRoot.attach() }
-    Component.onCompleted: attach()
+    function findOptionMenu() {
+        if (!rootItem) return false;
+        var q = [rootItem], seen = 0, om = null, ol = null;
+        while (q.length && seen < 30000) {
+            var p = q.shift(); seen++;
+            if (!p) continue;
+            var s = String(p);
+            if (!om && s.indexOf("OptionMenu_QMLTYPE") >= 0) om = p;
+            if (!ol && s.indexOf("OptionMenuList_QMLTYPE") >= 0) ol = p;
+            if (om && ol) break;
+            var c = p.children || [];
+            for (var i = 0; i < c.length; i++) q.push(c[i]);
+        }
+        if (!om || !ol) return false;
+        if (om !== optionMenu || ol !== optionList) {
+            optionMenu = om;
+            optionList = ol;
+            menuPatched = false;
+        }
+        return true;
+    }
 
-    Rectangle {
-        id: button
-        objectName: "ZX300SonyNativeDeleteButton"
-        width: 78; height: 50; radius: 4
-        color: mouse.pressed ? "#553333" : "#442020"
-        border.color: "#b06060"; border.width: 1
-        visible: deleteRoot.page !== null && deleteRoot.page.visible && deleteRoot.page.is_activated && !deleteRoot.visible
-        Text { anchors.centerIn: parent; text: "删除"; color: "#ffdddd"; font.pixelSize: 22 }
-        MouseArea { id: mouse; anchors.fill: parent; onClicked: deleteRoot.openConfirm() }
+    function patchMenu() {
+        if (!findOptionMenu()) return false;
+        if (menuPatched) return true;
+        var model = optionList.model;
+        if (!model) return false;
+        for (var i = 0; i < model.count; i++) {
+            var row = model.get(i);
+            if (row && row.index === -7777) {
+                try { optionList.menuChange.connect(deleteRoot.menuChanged); } catch (e) {}
+                menuPatched = true;
+                return true;
+            }
+        }
+        model.append({ list_data: "删除", level: 1, groupL1: -1, index: -7777, type: "true", coverIcon: "" });
+        try { optionList.menuChange.connect(deleteRoot.menuChanged); } catch (e) {}
+        menuPatched = true;
+        return true;
+    }
+
+    function menuChanged(index) {
+        if (index !== -7777) return;
+        var om = optionMenu;
+        if (om) { try { om.accepted(); } catch (e) {} }
+        openConfirm();
     }
 
     function openConfirm() {
@@ -92,6 +162,7 @@ Rectangle {
             var k = s.split(/\s+/)[0];
             if (k === "BUSY") { phase = "status"; message = "已切歌，正在删除…"; }
             else if (k === "SCANNING") { phase = "status"; message = "文件已删除，正在刷新曲库…"; }
+            else if (k === "INDEXING") { phase = "status"; message = "文件已删除，正在更新搜索索引…"; }
             else if (k === "DONE") { poll.stop(); phase = "done"; message = "已删除，原生曲库已刷新"; if (nativeApp && nativeApp.shellSearch) nativeApp.shellSearch.reloadIndex(); closeTimer.restart(); }
             else if (k === "INDEX_FAIL") { poll.stop(); phase = "failed"; message = "文件已删除，但搜索索引刷新失败"; closeTimer.restart(); }
             else if (k === "FAIL" || k === "SCAN_FAIL") { poll.stop(); phase = "failed"; message = k === "SCAN_FAIL" ? "文件已删除，但曲库扫描失败" : "删除失败，当前曲目未改动"; }

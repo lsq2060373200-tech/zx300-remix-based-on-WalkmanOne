@@ -62,8 +62,9 @@ Sony native player:
   the row and restored the count to 7,102.
 - A temporary local queue was played, switched to a different track, and only
   then was the temporary file deleted; the queue stayed on the other track.
-- The native `MusicPlayer` page now has a confirmation-gated delete button.
-  Its service script uses MediaStore descriptors, sends WMPORT next, verifies
+- The native player's Option menu now has a confirmation-gated `删除` item
+  (appended at runtime); selecting it opens the confirmation sheet.  Its
+  service script uses MediaStore descriptors, sends WMPORT next, verifies
   the current file changed, unlinks, rescans, and rebuilds the search index.
   The native search button on `AllTrackList` calls the stock
   `touchListAt(index,title)` playback path.

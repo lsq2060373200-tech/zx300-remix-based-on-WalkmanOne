@@ -57,8 +57,8 @@ Item {
         id: button
         objectName: "ZX300SonyNativeSearchButton"
         width: 80; height: 52; radius: 4
-        color: mouse.pressed ? "#555555" : "#303030"
-        border.color: "#888888"; border.width: 1
+        color: mouse.pressed ? "#202020" : "#000000"
+        border.color: "#000000"; border.width: 1
         visible: search.page !== null && search.page.visible && !search.visible
         Text {
             anchors.centerIn: parent
@@ -123,6 +123,7 @@ Item {
     }
 
     function showIme() {
+        var created = false;
         if (!ime) {
             var c = Qt.createComponent("qrc:/components/ImePanelPopup.qml");
             if (!c || c.status !== Component.Ready) {
@@ -131,15 +132,23 @@ Item {
             }
             ime = c.createObject(search, { width: 480, height: 800, z: 10 });
             if (!ime) { statusText = "无法打开输入面板"; return; }
-            ime.inputTitle = "全库搜索";
             ime.imeType = "ChinesePinyin";
             ime.inputMaxLength = 60;
             ime.initInputContent = query;
             ime.okButtonClicked.connect(function(text) { search.runQuery(text); });
             ime.cancelButtonClicked.connect(function() { search.closeIme(); });
+            ime.inputTitle = "全库搜索";
+            created = true;
         }
         ime.initInputContent = query;
         ime.visible = true;
+        if (!created) {
+            // ImePanelPopup only loads its panel when inputTitle changes or
+            // hasLoaded resets.  Reusing the object is safer than destroying
+            // it (destroying it while the native IME plugin is closing hung
+            // the Qt UI thread in testing).
+            ime.onImeTypeChanged();
+        }
     }
 
     function findInputProxy(o) {

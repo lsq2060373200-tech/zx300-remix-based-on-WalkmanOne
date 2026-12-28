@@ -1,13 +1,14 @@
 # Sony native local search and delete-current (experiment)
 
-Status: experimental, 2026-12-28.  This is the Sony-native counterpart of the
+Status: experimental, 2026-12-29.  This is the Sony-native counterpart of the
 NetEase local-library work.  It is injected through the existing QML probe;
 no Sony binary or stock QML resource is edited, and no first-install package
 is rebuilt by this experiment.
 
 ## Native local search
 
-A small `搜索` button is placed on the native `AllTrackList` page.  It opens
+A small `搜索` button is placed on the native `AllTrackList` page.  Its background
+is black to match the native page.  It opens
 an injected overlay with the stock `ImePanelPopup.qml` (the native Pinyin /
 English input panel) and searches the generated index.  Selecting a result
 calls the real `AllTrackList.touchListAt(index, title)` signal, so Sony's own
@@ -21,7 +22,12 @@ player creates the queue; this is not a cloud queue.
   for `touchListAt` to select the intended track.
 - The native overlay closes the input panel through
   `InputContextProxyHelper.closeInputContextPlugin()` after a query, so the
-  keyboard does not remain over the result list.
+  keyboard does not remain over the result list.  The `ImePanelPopup` instance
+  is reused; on reopen the panel is recreated with `onImeTypeChanged()`.
+  Destroying the popup while closing the plugin hung the Qt UI thread, so the
+  implementation follows the reference's open/close/reopen model instead of
+  destroying the QML object.  First open and reopen were both verified with
+  `Qt.inputMethod.visible === true`.
 
 The index is rebuilt after a native delete by the same delete script.  The
 overlay calls `reloadIndex()` after a successful delete.  The current index
@@ -31,9 +37,18 @@ the launcher.
 
 ## Native delete-current
 
-A `删除` button is added to the native `MusicPlayer` page.  It is visible only
-while that page is active.  Tapping it shows a confirmation sheet; only the
-confirm action sends a service request.
+The `删除` entry is appended at runtime to the stock `OptionMenu` opened by
+the player's bottom-right Option button.  This follows the WM1A record
+3.4(1): the row is added to the menu model with index `-7777`, in the player
+context only, and the menu is closed before the confirmation sheet opens.
+Unlike the record's QRC patch, this build injects QML and does not edit the
+stock `OptionMenu.qml`; the row uses `type:"true"` so its click emits
+`menuChange` into the injected component instead of the native `selected()`
+path.  The component then calls the menu's `accepted()` and opens its own
+confirmation overlay.  The old floating delete button on the player page was
+removed.  The menu-item click was verified by emitting `menuChange(-7777)`;
+it opened the confirmation without sending a delete request or removing a
+file.
 
 The queued operation is intentionally outside the QML event loop:
 
@@ -86,7 +101,10 @@ pair together.
 The native index helper was compared semantically with the host generator:
 both produced 7,102 entries with the same fields and ordering.  The native
 search overlay loaded the 7,102-entry index, opened the stock input panel,
-filtered `Alcest` to 6 results, and closed the keyboard after the query.
+filtered `Alcest` to 6 results, closed the keyboard after the query, and
+reopened it with the keyboard visible.  The black search button is styled to
+match the native page.  The player Option menu contains a ninth row, `删除`,
+with index `-7777`; its `menuChange` opens the confirmation state.
 
 The delete script was exercised during development; it can remove the real
 current file, so it must only be run after explicit user confirmation.  A
