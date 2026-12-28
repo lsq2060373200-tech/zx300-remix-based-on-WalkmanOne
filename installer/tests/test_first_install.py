@@ -116,11 +116,11 @@ class Transactions(unittest.TestCase):
    (stage/'payload.sha256').write_text(''.join(a.sha(b'new')+'  payload/'+n+'\n' for n in names))
    def run(rollback=False):
     with patch.object(t,'HASHES',{}),patch.object(t,'RADIO_MD5',{}),patch.object(t,'WAMPY_SHA256',a.sha(b'original-wampy')),patch.object(t,'QEGLFS_WAMPY_SHA256',a.sha(b'original-qeglfs')),patch.object(t,'QEGLFS_STOCK_SHA256',a.sha(b'stock-qeglfs')):s=t.script('/contents/stage','/contents/backup',m,rollback)
-    s=s.replace(t.B,'__BB__').replace('/payload/system','/payload/__SYSREL__').replace('/payload/contents','/payload/__CONTREL__')
+    s=s.replace(t.B,'__BB__').replace('/payload/system','/payload/__SYSREL__').replace('/payload/contents','/payload/__CONTREL__').replace('/payload/data','/payload/__DATAREL__')
     mapping={p:'__PATH'+str(i)+'__' for i,p in enumerate(['/system','/contents','/data','/proc','/tmp','/init.wampy.rc'])}
     for p,k in mapping.items():s=s.replace(p,k)
     for p,k in mapping.items():s=s.replace(k,str(r)+p)
-    s=s.replace('__BB__',str(bb)).replace('__SYSREL__','system').replace('__CONTREL__','contents');env=dict(os.environ,MOCK_ROOT=str(r))
+    s=s.replace('__BB__',str(bb)).replace('__SYSREL__','system').replace('__CONTREL__','contents').replace('__DATAREL__','data');env=dict(os.environ,MOCK_ROOT=str(r))
     s='getprop() { test "$1" = init.svc.wampy; echo stopped; }\n'+s
     if fail and not rollback:env['FAIL_AT']=str(r/l.WAMPY)
     return subprocess.run(['sh','-c',s],capture_output=True,text=True,env=env)

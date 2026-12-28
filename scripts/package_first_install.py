@@ -4,7 +4,16 @@ from pathlib import Path,PurePosixPath
 import argparse,io,json,hashlib,subprocess,sys,tarfile,zipfile,re
 R=Path(__file__).resolve().parents[1];sys.path.insert(0,str(R/'installer'))
 from first_install.archive import inspect,sha
-p=argparse.ArgumentParser();p.add_argument('--build-workspace',type=Path,required=True);p.add_argument('--native',type=Path,required=True);p.add_argument('--out',type=Path,required=True);a=p.parse_args()
+p=argparse.ArgumentParser(description=__doc__)
+p.add_argument('--build-workspace',type=Path,required=True)
+p.add_argument('--native',type=Path,required=True)
+p.add_argument('--out',type=Path,required=True)
+p.add_argument('--bridge',type=Path,help='current libzx300_player_bridge.so')
+p.add_argument('--wifi-dir',type=Path,help='Cinder WiFi module/userland directory')
+p.add_argument('--wifi-license',type=Path,help='Cinder LICENSE/notice file (required with --wifi-dir)')
+p.add_argument('--webdav-dir',type=Path,default=R/'tools/webdav')
+p.add_argument('--version',default='0.4.0')
+a=p.parse_args()
 w=a.build_workspace.resolve();files={};B='system/vendor/rockbox-zx300/'
 def add(n,data,mode=0o644):
  if n in files:raise ValueError('Duplicate '+n)
@@ -17,7 +26,22 @@ copy(B+'network/cloud-player',a.native/'cloud-player',0o755)
 copy(B+'network/state',a.native/'state',0o755)
 copy(B+'network/ca.pem',R/'tools/pan/ca.pem',0o644)
 copy(B+'network/cloud-music',a.native/'cloud-music',0o755)
-for dest,source in {'networkctl.sh':'networkctl.sh','worker.sh':'worker.sh','dhcp-hook.sh':'dhcp_hook.sh','stream_power.sh':'stream_power.sh'}.items():copy(B+'network/'+dest,R/'tools/pan'/source,0o755)
+if (a.native/'sony-db-scan').is_file():copy(B+'network/sony-db-scan',a.native/'sony-db-scan',0o755)
+for dest,source in {'networkctl.sh':'networkctl.sh','worker.sh':'worker.sh','dhcp-hook.sh':'dhcp_hook.sh','stream_power.sh':'stream_power.sh','wifictl.sh':'wifictl.sh'}.items():copy(B+'network/'+dest,R/'tools/pan'/source,0o755)
+copy(B+'hgrm-bridge-launch.sh',R/'tools/hgrm_bridge_launch_remix_probe.sh',0o755)
+if a.bridge:
+ copy(B+'libzx300_player_bridge.so',a.bridge,0o755)
+if a.wifi_dir:
+ wifi=a.wifi_dir.resolve()
+ for name,mode in [('compat.ko',0o644),('cfg80211.ko',0o644),('mtk_wmt_wifi_soc.ko',0o644),('wlan_mt.ko',0o644),('wpa_supplicant',0o755),('wpa_cli',0o755),('iw',0o755),('dhcp.sh',0o755)]:
+  copy('data/wifi-zx300/'+name,wifi/name,mode)
+ copy('data/wifi-zx300/start-wifi.sh',R/'tools/pan/start-wifi.sh',0o755)
+ license_path=a.wifi_license or (wifi.parent/'Cinder'/'LICENSE')
+ if not license_path.is_file():raise ValueError('Cinder license/notice is required with --wifi-dir')
+ copy(B+'licenses/Cinder-LICENSE.txt',license_path,0o644)
+webdav=a.webdav_dir.resolve()
+for name in ['zxdav','zxwifi-save','wifi-watch.sh']:
+ if (webdav/name).is_file():copy('data/zx-dav2/'+name,webdav/name,0o755)
 for name in ['ZX300NativeUI','libzx300_display_r7.so','libzx300_pacing.so']:
  copy('system/vendor/sony/'+('bin/' if name=='ZX300NativeUI' else 'lib/')+name,a.native/name,0o755)
 copy(B+'libremix_qml_probe.so',R/'resources/remix-qml-probe/libremix_qml_probe.so')
@@ -66,7 +90,7 @@ for f in (R/'LICENSES').iterdir():
 for tree,prefix in [(w/'build/pan-r22/curl-8.23.0','curl'),(w/'build/pan-r22/mbedtls-3.6.8','MbedTLS'),(w/'build/pan-r22/cjson-1.7.19','cJSON')]:
  for f in tree.iterdir():
   if f.is_file() and f.name.startswith(('LICENSE','COPYING','NOTICE')):copy(B+'licenses/'+prefix+'-'+f.name,f)
-m={'schema':2,'kind':'first-install-core','version':'0.4.0','source_commit':subprocess.check_output(['git','rev-parse','HEAD'],cwd=R,text=True).strip(),'runtime':json.loads((R/'installer/first_install/runtime.lock.json').read_text()),'files':{}}
+m={'schema':2,'kind':'first-install-core','version':a.version,'source_commit':subprocess.check_output(['git','rev-parse','HEAD'],cwd=R,text=True).strip(),'runtime':json.loads((R/'installer/first_install/runtime.lock.json').read_text()),'files':{}}
 a.out.parent.mkdir(parents=True,exist_ok=True)
 with zipfile.ZipFile(a.out,'w',zipfile.ZIP_DEFLATED,compresslevel=6) as z:
  for n,(data,mode) in sorted(files.items()):z.writestr('payload/'+n,data);m['files'][n]={'mode':mode,'size':len(data),'sha256':sha(data)}

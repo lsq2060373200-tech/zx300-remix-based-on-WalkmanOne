@@ -62,7 +62,7 @@ def idle(d):
 
 def required_space(manifest):
  result={}
- for mount,prefix in [('/system','system/'),('/contents','contents/')]:
+ for mount,prefix in [('/system','system/'),('/contents','contents/'),('/data','data/')]:
   need=sum(s['size'] for n,s in manifest['files'].items() if n.startswith(prefix))
   if mount=='/contents':need=3*sum(s['size'] for s in manifest['files'].values())
   result[mount]=need+64*1024*1024
@@ -171,23 +171,40 @@ def main():
  p=argparse.ArgumentParser(description=__doc__);p.add_argument('--serial',default=os.getenv('ZX300_SERIAL'));p.add_argument('--adb',default='adb')
  sub=p.add_subparsers(dest='action',required=True)
  a=sub.add_parser('prepare');a.add_argument('--base',choices=['stock','walkman-one'],required=True,help='stock: factory Sony ZX300 (recommended); walkman-one: only if already installed');a.add_argument('--core',type=Path,help='For source installs, supply the core built from the verified main commit. See docs/FIRST_INSTALL.md.');a.add_argument('--out',type=Path,required=True);a.add_argument('--cache',type=Path,default=Path.home()/'.cache/zx300-remix')
- sub.add_parser('doctor')
- a=sub.add_parser('install');a.add_argument('bundle',type=Path);a.add_argument('--backup-dir',type=Path,required=True);a.add_argument('--apply',action='store_true')
+ a=sub.add_parser('doctor');a.add_argument('--bootstrap',choices=['wampy','walkman-one-adb'],default='wampy')
+ a=sub.add_parser('install');a.add_argument('bundle',type=Path);a.add_argument('--backup-dir',type=Path,required=True);a.add_argument('--apply',action='store_true');a.add_argument('--bootstrap',choices=['wampy','walkman-one-adb'],default='wampy')
  a=sub.add_parser('resume-install');a.add_argument('bundle',type=Path);a.add_argument('--backup-dir',type=Path,required=True);a.add_argument('--apply',action='store_true')
- a=sub.add_parser('rollback');a.add_argument('--backup-dir',type=Path,required=True);a.add_argument('--apply',action='store_true')
+ a=sub.add_parser('rollback');a.add_argument('--backup-dir',type=Path,required=True);a.add_argument('--apply',action='store_true');a.add_argument('--bootstrap',choices=['wampy','walkman-one-adb'],default='wampy')
  a=sub.add_parser('finalize');a.add_argument('--backup-dir',type=Path,required=True);a.add_argument('--apply',action='store_true')
- sub.add_parser('verify')
+ a=sub.add_parser('verify');a.add_argument('--bootstrap',choices=['wampy','walkman-one-adb'],default='wampy')
  a=p.parse_args()
  if a.action=='prepare':prepare(a.base,a.core,a.out,a.cache);return
  d=FullDevice(a.serial,a.adb)
- if a.action=='doctor':check(d)
- elif a.action=='install':install(d,a.bundle,a.backup_dir,a.apply)
+ direct=getattr(a,'bootstrap',None)=='walkman-one-adb'
+ if a.action=='doctor':
+  if direct:
+   from first_install import direct as direct_install
+   direct_install.check(d)
+  else:check(d)
+ elif a.action=='install':
+  if direct:
+   from first_install import direct as direct_install
+   direct_install.install(d,a.bundle,a.backup_dir,a.apply,storage_ready,idle,space)
+  else:install(d,a.bundle,a.backup_dir,a.apply)
  elif a.action=='resume-install':resume_install(d,a.bundle,a.backup_dir,a.apply)
- elif a.action=='rollback':rollback(d,a.backup_dir,a.apply)
+ elif a.action=='rollback':
+  if direct:
+   from first_install import direct as direct_install
+   direct_install.rollback(d,a.backup_dir,a.apply,storage_ready,idle)
+  else:rollback(d,a.backup_dir,a.apply)
  elif a.action=='finalize':
   from first_install.finalize import run as finalize_run
   finalize_run(d,a.backup_dir,a.apply,check,storage_ready,idle)
  else:
+  if direct:
+   from first_install import direct as direct_install
+   direct_install.verify(d)
+   return
   check(d,False)
   d.shell('test -f /data/zx300-remix-first/complete && test ! -f /data/zx300-remix-first/rolled-back')
   d.shell('test -s /tmp/zx300-launcher.pid || exit 1; read p < /tmp/zx300-launcher.pid; case "$p" in '+"''|*[!0-9]*) exit 1;; esac; kill -0 \"$p\" || exit 1")
