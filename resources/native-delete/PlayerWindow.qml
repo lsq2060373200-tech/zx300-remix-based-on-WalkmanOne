@@ -134,7 +134,7 @@ Item {
         }
         if (tv) {
             wStable++;
-            if (wStable >= 2) {
+            if (wStable >= 20) {
                 try { tv.touchListAt(wIdx, wTitle); } catch (e) {}
                 wOn = false; wStable = 0; wTaps = 0;
                 wAck();

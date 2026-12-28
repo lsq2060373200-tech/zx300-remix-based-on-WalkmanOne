@@ -58,6 +58,21 @@ send_key() {
     /system/bin/sendevent "$ev" 0 0 0
 }
 
+run_reanchor() {
+    printf '%s\n' "$1" > "$ROOT/reanchor.path"
+    $B sync 2>/dev/null || true
+    if ! "$BASE/network/remix-local-index" /db/MTPDB.dat "$ROOT/library.json" >> "$LOG" 2>&1; then
+        return 1
+    fi
+    i=0
+    while test "$i" -lt 5; do
+        "$BASE/network/remix-reanchor" > "$ROOT/reanchor.out" 2>> "$LOG" && return 0
+        $B usleep 200000
+        i=$((i + 1))
+    done
+    return 1
+}
+
 if test "${1:-}" = "now"; then
     current_file || { echo NONE; exit 1; }
     exit 0
@@ -80,12 +95,7 @@ fi
 $B rm -f "$REQ" "$ACK" 2>/dev/null || true
 
 old=$(current_file) || { status FAIL no_current; exit 1; }
-if test -f "$ROOT/delete-test-only"; then
-    case "$old" in
-        /contents/MUSIC/RemixDeleteTest/*|/contents_ext/MUSIC/RemixDeleteTest/*) ;;
-        *) status FAIL test_only; exit 1 ;;
-    esac
-fi
+skipre=0
 ev=$(keyboard_event) || { status FAIL no_wmport; exit 1; }
 status RUNNING "$old"
 send_key "$ev" 163
@@ -102,8 +112,59 @@ while test "$i" -lt 30; do
     i=$((i + 1))
 done
 if test "$moved" != 1; then
-    status FAIL no_next
-    exit 1
+    # Queue is a single track or at its boundary.  Re-anchor to the
+    # next All Songs row before deleting, then verify MediaStore moved.
+    status SEEK_NEXT "$old"
+    if ! run_reanchor "$old"; then
+        status INDEX_FAIL "$old"
+        exit 1
+    fi
+    idx=$($B cut -f1 "$ROOT/reanchor.out")
+    title=$($B cut -f2 "$ROOT/reanchor.out")
+    case "$idx" in
+        ''|*[!0-9]*) status INDEX_FAIL "$old"; exit 1 ;;
+    esac
+    nidx=$((idx + 1))
+    if ! run_reanchor "@$nidx"; then
+        status FAIL no_next
+        exit 1
+    fi
+    gotidx=$($B cut -f1 "$ROOT/reanchor.out")
+    ntitle=$($B cut -f2 "$ROOT/reanchor.out")
+    npath=$($B cut -f3 "$ROOT/reanchor.out")
+    if test "$gotidx" != "$nidx" || test -z "$npath"; then
+        status FAIL no_next
+        exit 1
+    fi
+    tok=$($B date +%s)
+    $B rm -f "$ACK"
+    $B printf '%s\t%s\t%s\n' "$tok" "$nidx" "$ntitle" > "$REQ.tmp"
+    $B mv -f "$REQ.tmp" "$REQ"
+    i=0
+    while test ! -f "$ACK" && test "$i" -lt 75; do
+        $B usleep 200000
+        i=$((i + 1))
+    done
+    if test ! -f "$ACK"; then
+        status FAIL no_next_ack
+        exit 1
+    fi
+    ok=0
+    i=0
+    while test "$i" -lt 15; do
+        now2=$(current_file) || true
+        if test "$now2" = "$npath"; then
+            ok=1
+            break
+        fi
+        $B usleep 200000
+        i=$((i + 1))
+    done
+    if test "$ok" != 1; then
+        status FAIL no_next_verify
+        exit 1
+    fi
+    skipre=1
 fi
 
 case "$old" in
@@ -126,26 +187,17 @@ fi
 # re-anchor the queue to the now-playing file.  The controller calls
 # /ack after it has selected the target row.
 now=$(current_file) || { status FAIL no_current_after; exit 1; }
-status REANCHOR "$now"
-printf '%s\n' "$now" > "$ROOT/reanchor.path"
-$B sync 2>/dev/null || true
-if ! "$BASE/network/remix-local-index" /db/MTPDB.dat "$ROOT/library.json" >> "$LOG" 2>&1; then
-    status INDEX_FAIL "$old"
-    exit 1
+if test "$skipre" = 1; then
+    status DONE "$old"
+    exit 0
 fi
-# The vfat /contents write can be momentarily invisible to a new process.
-i=0
-while test "$i" -lt 5; do
-    "$BASE/network/remix-reanchor" > "$ROOT/reanchor.out" 2>> "$LOG" && break
-    $B usleep 200000
-    i=$((i + 1))
-done
-if test "$i" -ge 5; then
+status REANCHOR "$now"
+if ! run_reanchor "$now"; then
     status INDEX_FAIL "$old"
     exit 1
 fi
 idx=$($B cut -f1 "$ROOT/reanchor.out")
-title=$($B cut -f2- "$ROOT/reanchor.out")
+title=$($B cut -f2 "$ROOT/reanchor.out")
 case "$idx" in
     ''|*[!0-9]*) status INDEX_FAIL "$old"; exit 1 ;;
 esac
