@@ -10,7 +10,7 @@
 
 > **2026-12-23 core 补档**：上游 `v0.4.0` Release 的 core 附件已不可用。需要 `zx300-remix-core-0.4.0.zip` 时，可直接使用 [补档下载](https://github.com/lsq2060373200-tech/zx300-remix-based-on-WalkmanOne/releases/download/v0.4.0-core.20261223/zx300-remix-core-0.4.0.zip)，SHA-256 为 `8fd661ba0c993cb82e84fa01964ec97f75a262eacf4b8fc8c0aa41df5071fb05`，详情见 [核心包补档](CORE_PACKAGE_0.4.0.md)。下载后的校验、`prepare` 参数和旧 EXE 限制见该页。若要在本机从当前 HEAD 重新打包，仍按下面的第 1 节执行。
 >
-> **Walkman One 已开 root ADB 能跳过 Wampy 吗？** 代码已支持 `--bootstrap walkman-one-adb`：从目标机 boot 生成 Remix init、跳过 Wampy 安装器、备份 boot/appcfg，并执行直装事务。已有主机测试，但尚未在第二台 Walkman One 真机验收；原厂未 root 机仍不走这条路径。命令、回滚和限制见 [无 Wampy 首装设计](NO_WAMPY_WALKMAN_ONE.md)，不要据本页直接操作未经验证的设备。
+> **Walkman One 已开 root ADB 能跳过 Wampy 吗？** 代码已支持 `--bootstrap walkman-one-adb`：从目标机 boot 生成 Remix init、跳过 Wampy 安装器、备份 boot/appcfg，并执行直装事务。已有主机测试，但尚未在第二台 Walkman One 真机验收；原厂未 root 机仍不走这条路径。当前预发布包与许可材料见 [v0.4.0-current.20261228](https://github.com/lsq2060373200-tech/zx300-remix-based-on-WalkmanOne/releases/tag/v0.4.0-current.20261228)。命令、回滚和限制见 [无 Wampy 首装设计](NO_WAMPY_WALKMAN_ONE.md)，不要据本页直接操作未经验证的设备。
 
 > **本 fork 的 qeglfs/probe 与 Wampy 最终清理**：首次安装事务会把 Wampy `libqeglfs.so` 换成库存 `libqeglfs.so_vendor`，安装 `libremix_qml_probe.so`，入口脚本改用 probe 的 trigger/result 协议。Wampy 仍用于首装阶段开启 root ADB；`first_install.py verify` 通过后可执行 `finalize`，切换为 Remix 自己的 init 服务、移除 Wampy payload，并恢复 Sony `*_vendor` 文件。ADB 由标准 adbd/USB 配置保留。该完整首装链仍须真机验收。
 

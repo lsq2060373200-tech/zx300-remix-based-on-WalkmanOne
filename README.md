@@ -4,6 +4,8 @@
 
 > 最近状态（2026-12-28）：`0.4.0` core 补档仍保留；无 Wampy 的 Walkman One 直装代码已实现并有主机测试，尚未真机验收，原厂未 root 设备仍不能用这条路径。当前源码 core 可由 `scripts/package_first_install.py` 重新生成，包含当前 bridge、WiFi、launcher、cloud-music、QML 和 WebDAV。Cinder 文件受 PolyForm Noncommercial 1.0.0 约束，仅可免费、非商业再分发；当前 release 包携带 Cinder 许可证、第三方通知和 GPL/LGPL 源码提供说明，不销售、不作商业使用。当前 B 路线 overlay 更新不需要 Wampy。参考机已合入离开列表页取消未完成加载、休眠后 WiFi 数据路径自愈和 probe PowerSave 状态补报，以及本地下载/播放队列封面和列表底部的上一页/可修改页码/下一页分页；歌曲/专辑搜索也支持分页；索尼主页第二页下方新增“文件共享”入口，支持 WebDAV 共享，入口内可扫描附近 WiFi 并输入密码连接；WebDAV 根目录已改为并列的 `INTERNAL/` 与 `SDCARD/`，共享期间关闭 WiFi 省电，SD 卡根目录时间显示最新子项时间。当前参考机还合入 8×8 GPU 封面纹理、在线播放封面 240–360px、本地播放 720px、主界面底栏随封面联动、歌词页无接缝和内存优化；每次开机自动清理网易云封面、歌词、数字歌曲元数据和孤儿 `.tmp.*` 临时图缓存。
 
+> **当前 release**：[v0.4.0-current.20261228](https://github.com/lsq2060373200-tech/zx300-remix-based-on-WalkmanOne/releases/tag/v0.4.0-current.20261228)。这是非商业预发布：core 包、完整包、Cinder 许可/第三方通知/源码提供说明和 Cinder v0.4.6-rc3 源码归档均在附件中；无 Wampy 的直装路径尚未完成第二台真机验收。
+
 > **首次安装 / 原厂起点**：设备是 Sony 原厂 **2.02**，或准备从原厂重新开始，请先看 [从原厂 2.02 开始安装](docs/INSTALL_FROM_2.02.md)。其中包含 Wampy 与可选 Walkman One 的下载入口、备份和两种安装路线；本页下方主要描述已有 B 路线基线的 overlay 更新。
 
 ## 近期更新（2026-12-27）

@@ -2,6 +2,8 @@
 
 本页记录当前首装包内的 Cinder Wi-Fi 组件的许可、通知和源码提供方式。它是工程记录，不构成法律意见；发布前应按许可证原文复核。
 
+当前发布：<https://github.com/lsq2060373200-tech/zx300-remix-based-on-WalkmanOne/releases/tag/v0.4.0-current.20261228>（预发布，非商业分发）。发布附件包含 `Cinder-LICENSES.zip`、`Cinder-v0.4.6-rc3-source.tar.gz`、`MANIFEST.txt`、`SHA256SUMS`，首装包内也带有同一套许可文本。
+
 ## 结论
 
 按 Cinder `v0.4.6-rc3` 自带的 [LICENSE](../LICENSES/Cinder-LICENSE.txt)（PolyForm Noncommercial License 1.0.0）：
