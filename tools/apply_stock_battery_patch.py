@@ -50,9 +50,15 @@ def apply_battery_resources(data: bytearray) -> bool:
     if status_len == len(status_qml):
         if bytes(data[STATUS_OFF + 4:STATUS_OFF + 4 + len(status_qml)]) != status_qml:
             raise SystemExit("StatusBar resource length matches but content differs")
-        if bytes(data[BATTERY_HEADER + 4:BATTERY_HEADER + 4 + len(battery_qml)]) != battery_qml:
-            raise SystemExit("BatteryRemainingImageIcon resource length matches but content differs")
-        return False
+        if bytes(data[BATTERY_HEADER + 4:BATTERY_HEADER + 4 + len(battery_qml)]) == battery_qml:
+            return False
+        # Older patched players carried an earlier BatteryRemainingImageIcon.qml.
+        # Keep the fixed 2712-byte slot and replace it with the current resource.
+        data[BATTERY_HEADER:BATTERY_HEADER + 4] = BATTERY_LEN.to_bytes(4, "big")
+        data[BATTERY_HEADER + 4:BATTERY_HEADER + 4 + BATTERY_LEN] = (
+            battery_qml + b" " * (BATTERY_LEN - len(battery_qml))
+        )
+        return True
     if status_len != STATUS_STOCK_LEN:
         raise SystemExit("Unexpected stock StatusBar resource length")
     data[STATUS_OFF:STATUS_OFF + STATUS_SLOT] = (

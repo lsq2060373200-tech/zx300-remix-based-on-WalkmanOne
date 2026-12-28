@@ -26,15 +26,15 @@ STOCK_QM_MAGIC = bytes.fromhex("3cb86418caef9c95cd211cbf60a1bddd")
 APP_VARIANTS = {
     "f515": {
         "stock": "f515f75e48e84460c18707e5408c6c09c26a77a13deccdee23e220dc81f49124",
-        "battery": "e180986655966b11d5e352e3fd20f7f96a851e3dcecc9dd37201c4e4dd62b675",
+        "battery": "0007ff47f0957575a1385e7a348d96bfe210798275aa9e68bce5a849ff106b6d",
         "audiobook": "cc0ba07741004b779f4f2113fba9cf17970005b075712f38c395352092e1b2e9",
-        "both": "c173fce0652aab0d8338674b7b8d49a695ea3b641006be6d30f66466f6fbb4e9",
+        "both": "ca81b3a1c15bc095d15d6186e62d5d3b694a11e4f1e4824805b0d3fa6ce29d09",
     },
     "40863": {
         "stock": "40863ae94dc956f6c078005efdf4853a274ab5d219686a67d0acbf890a5b8b76",
-        "battery": "d7bfdb29633af14419b83d7a2cf3fa9de9d6bc8347239aed9a9a34ae79cffd5f",
+        "battery": "ee57ed14c19d89ca2b13d23ca3f6e6be847fa4c919432954d6e62928bda2b404",
         "audiobook": "5a2dfeeeb9c3b1e9e30d56a0242fb708cb1e03104a2d74300262a79f1c7dce1d",
-        "both": "5d452be02f016578a6266220c303fb5483dd48ef3eea8894be6a2d9f99e9741a",
+        "both": "f516beb59af53a1db7924c43cbdd493460dec17282a80652d13eaaaba49ce924",
     },
 }
 
@@ -49,6 +49,16 @@ APP_HASH_STATE = {
     for variant, states in APP_VARIANTS.items()
     for split, digest in states.items()
 }
+
+# Earlier releases embedded an older battery QML. Keep accepting those app
+# hashes so the installer can replace the embedded resources in place.
+LEGACY_APP_HASH_STATE = {
+    "e180986655966b11d5e352e3fd20f7f96a851e3dcecc9dd37201c4e4dd62b675": ("f515", frozenset({"battery"})),
+    "c173fce0652aab0d8338674b7b8d49a695ea3b641006be6d30f66466f6fbb4e9": ("f515", frozenset({"battery", "audiobook"})),
+    "d7bfdb29633af14419b83d7a2cf3fa9de9d6bc8347239aed9a9a34ae79cffd5f": ("40863", frozenset({"battery"})),
+    "5d452be02f016578a6266220c303fb5483dd48ef3eea8894be6a2d9f99e9741a": ("40863", frozenset({"battery", "audiobook"})),
+}
+APP_HASH_STATE.update(LEGACY_APP_HASH_STATE)
 
 APP_FEATURE_OFFSET = 0x7E3F1
 APP_FEATURE_STOCK = 0x20
@@ -90,11 +100,11 @@ def patch_app(data: bytes, with_battery: bool = True):
     variant, features, _ = analyze_app(data)
     out = bytearray(data)
     actions = []
-    if with_battery and "battery" not in features:
-        if not apply_battery_resources(out):
-            raise ValueError("Battery resource patch reported no change")
+    if with_battery:
+        changed = apply_battery_resources(out)
         features.add("battery")
-        actions.append("battery")
+        if changed:
+            actions.append("battery")
     if "audiobook" not in features:
         if out[APP_FEATURE_OFFSET] == APP_FEATURE_STOCK:
             out[APP_FEATURE_OFFSET] = APP_FEATURE_PATCHED
@@ -109,11 +119,17 @@ def patch_app(data: bytes, with_battery: bool = True):
         actions.append("audiobook")
     final_name = "both" if "battery" in features else "audiobook"
     expected = APP_VARIANTS[variant][final_name]
-    if sha256(bytes(out)) != expected:
-        raise ValueError(
-            "Patched app hash does not match the known %s/%s result" %
-            (variant, final_name)
-        )
+    actual = sha256(bytes(out))
+    if actual != expected:
+        # --no-battery deliberately preserves an older embedded battery QML.
+        legacy = LEGACY_APP_HASH_STATE.get(actual)
+        if legacy and legacy[0] == variant and not with_battery:
+            expected = actual
+        else:
+            raise ValueError(
+                "Patched app hash does not match the known %s/%s result" %
+                (variant, final_name)
+            )
     return bytes(out), actions, expected
 
 

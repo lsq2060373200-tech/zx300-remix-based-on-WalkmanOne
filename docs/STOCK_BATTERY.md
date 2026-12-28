@@ -1,4 +1,4 @@
-# Stock UI battery percentage
+﻿# Stock UI battery percentage
 
 This page describes the battery-only UI patch. It does not use Patchman's
 topbar, external QML files, or any other Patchman feature. The normal AI
@@ -19,8 +19,13 @@ battery-only fallback.
   Other status icons and all other UI remain unchanged.
 - The player launch script must export `QML_XHR_ALLOW_FILE_READ=1`.
 
-The value is Sony's reported capacity. It is not computed from voltage and is
-not smoothed.
+The displayed value is Sony's reported capacity. The UI itself does not compute
+it from voltage; the capacity comes from the charger driver, which has no
+coulomb counter and derives it from terminal voltage. The UI smooths the display
+asymmetrically: the first reading seeds it, upward movement is limited to one
+point per 10 s of elapsed time, downward movement to one point per poll, and the
+display never passes the latest raw value. Load and charger voltage can still
+make the estimate approximate.
 
 ## Install through the optional-features installer
 

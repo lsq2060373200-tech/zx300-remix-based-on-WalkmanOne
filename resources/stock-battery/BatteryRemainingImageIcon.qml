@@ -7,14 +7,31 @@ Item {
   id: root
   readonly property string imagePath: "qrc:/assets/images/"
   property int capacity: -1
+  property double lastBatteryAt: 0
   property var animationImage
 
+  // Capacity is Sony's voltage-derived estimate (no coulomb counter), so it
+  // moves with load and charger voltage. Keep the first reading, allow at most
+  // one point per 10 s upward (with elapsed-time catch-up), and one point per
+  // poll downward. Never display beyond the latest raw value.
+  function applyCapacity(raw, now) {
+    if (!isFinite(raw) || raw < 0 || raw > 100) return
+    if (capacity < 0) { capacity = raw; lastBatteryAt = now; return }
+    var elapsed = now - lastBatteryAt
+    if (!isFinite(elapsed) || elapsed < 0) elapsed = 0
+    var steps = Math.floor(elapsed / 10000)
+    if (steps < 1) steps = 1
+    if (steps > 100) steps = 100
+    if (raw > capacity) capacity = capacity + Math.min(raw - capacity, steps)
+    else if (raw < capacity) capacity = capacity - Math.min(capacity - raw, 1)
+    lastBatteryAt = now
+  }
   function refresh() {
     var x = new XMLHttpRequest()
     x.onreadystatechange = function() {
       if (x.readyState === XMLHttpRequest.DONE) {
         var value = parseInt(x.responseText)
-        if (value >= 0 && value <= 100) capacity = value
+        applyCapacity(value, Date.now())
       }
     }
     x.open("GET", "file:///sys/class/power_supply/battery/capacity")

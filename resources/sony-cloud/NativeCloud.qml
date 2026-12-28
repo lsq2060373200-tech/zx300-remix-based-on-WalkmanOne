@@ -556,16 +556,32 @@ Rectangle {
  property bool volumeVisible: false
  property int popupVolume: 31
  property int batteryLevel: -1
+ property double batteryAt: 0
+ // Sony's capacity is a voltage-derived estimate. Smooth load/charger steps:
+ // upward one point per 10 s of elapsed time, downward one point per poll,
+ // and never past the latest raw value. The first reading seeds the display.
+ function applyBattery(raw, now){
+  if(!isFinite(raw)||raw<0||raw>100)return;
+  if(batteryLevel<0){batteryLevel=raw;batteryAt=now;return;}
+  var elapsed=now-batteryAt;
+  if(!isFinite(elapsed)||elapsed<0)elapsed=0;
+  var steps=Math.floor(elapsed/10000);
+  if(steps<1)steps=1;
+  if(steps>100)steps=100;
+  if(raw>batteryLevel)batteryLevel=batteryLevel+Math.min(raw-batteryLevel,steps);
+  else if(raw<batteryLevel)batteryLevel=batteryLevel-Math.min(batteryLevel-raw,1);
+  batteryAt=now;
+ }
  function readBattery(){
   var x=new XMLHttpRequest();
   x.onreadystatechange=function(){
    if(x.readyState!==XMLHttpRequest.DONE)return;
    var v=parseInt(String(x.responseText||"").replace(/[^0-9]/g,""),10);
-   if(isFinite(v)&&v>=0&&v<=100)app.batteryLevel=v;
+   applyBattery(v,Date.now());
   };
   try{x.open("GET","file:///sys/class/power_supply/battery/capacity");x.send();}catch(e){}
  }
- Timer {interval:10000;running:true;triggeredOnStart:true;onTriggered:readBattery()}
+ Timer {interval:10000;repeat:true;running:true;triggeredOnStart:true;onTriggered:readBattery()}
  function playModeSymbol(){
   var m=String(app.sessionData.playMode||"sequence");
   return m==="shuffle"?"shuffle":m==="loop"?"repeat":"sequence";

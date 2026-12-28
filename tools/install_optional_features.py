@@ -39,7 +39,7 @@ sys.path.insert(0, str(TOOLS))
 
 import audiobook_patches as patches  # noqa: E402
 
-REMOTE_DIR = "/data/local/tmp/zx300-optional"
+REMOTE_DIR = "/contents/.zx300-optional"
 APP_PATHS = (
     "system/vendor/sony/bin/HgrmMediaPlayerApp",
     "system/vendor/sony/bin/HgrmMediaPlayerApp_vendor",
@@ -156,8 +156,8 @@ def resolve_serial(adb: str, explicit: str | None) -> str:
 
 
 def collect_script() -> str:
-    targets = "\n".join("  " + p for p in ((*APP_PATHS, LIB_INITIAL, *CAPABILITIES,
-                                            SCREENSHOT, ORIGIN, RESUME, QML, LAUNCH)))
+    targets = " ".join((*APP_PATHS, LIB_INITIAL, *CAPABILITIES,
+                        SCREENSHOT, ORIGIN, RESUME, QML, LAUNCH))
     dirs = " ".join(TRANSLATION_DIRS)
     return f"""#!/system/bin/sh
 set -eu
@@ -166,8 +166,7 @@ D={REMOTE_DIR}
 $B rm -rf "$D"
 $B mkdir -p "$D"
 cd / || exit 1
-for p in \\
-{targets}; do
+for p in {targets}; do
   if [ -e "$p" ]; then echo "$p" >> "$D/input.list"; fi
 done
 if [ -d system/etc/.mod/lang ] || [ -d system/vendor/sony/translations ]; then
@@ -417,7 +416,9 @@ def main() -> int:
     adb = find_adb(args.adb)
     serial = resolve_serial(adb, args.serial)
     device = Device(adb, serial, args.verbose)
-    if device.shell("id -u") != "0":
+    uid = device.shell("id -u").strip()
+    # Sony's id(1) prints the full identity even with -u; BusyBox prints 0.
+    if uid != "0" and not uid.startswith("uid=0("):
         raise InstallError("root ADB required")
     cmdline = device.shell("cat /proc/cmdline")
     if "0x21000008" not in cmdline:
