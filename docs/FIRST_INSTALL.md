@@ -98,6 +98,8 @@ python3 -B installer/first_install.py --serial YOUR_ADB_SERIAL install ../remix-
 
 确认文件摘要、机型、接口哈希、Wampy、挂载状态、空间、备份和事务均符合要求。停止音频并退出接管屏幕的应用，取得用户明确的安装授权后才执行写入。
 
+空间检查按挂载点留余量：`/system` 16 MiB、`/data` 8 MiB、`/contents` 64 MiB。ZX300 的 `/data` 是约 36 MiB 的 usrdata，WiFi/WebDAV 载荷约 7.7 MiB；不能套用 64 MiB 的通用余量，`/data` 也不需要另挂其他分区。Wampy/Sony 原件备份位于 `/contents/ZX300-Remix-Backups/`，不占 `/data`。
+
 ```sh
 python3 -B installer/first_install.py --serial YOUR_ADB_SERIAL install ../remix-build/prepared/zx300-remix-full.zip --backup-dir ../remix-backups/my-zx300 --apply
 ```

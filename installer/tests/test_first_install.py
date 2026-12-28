@@ -71,6 +71,21 @@ class Bundles(unittest.TestCase):
   self.assertIn(n,result['files']);self.assertFalse((self.root/'escape').exists())
   with self.assertRaises(ValueError):a.assemble(p,out,self.root)
 
+
+
+class SpaceMarginTests(unittest.TestCase):
+ def test_per_mount_margins_fit_zx300(self):
+  manifest={'files':{
+   'system/fixture':{'size':100},
+   'data/fixture':{'size':200},
+   'contents/fixture':{'size':300},
+  }}
+  required=cli.required_space(manifest)
+  self.assertEqual(required['/system'],100+16*1024**2)
+  self.assertEqual(required['/data'],200+8*1024**2)
+  self.assertEqual(required['/contents'],3*600+64*1024**2)
+
+
 BB=r'''#!/usr/bin/env python3
 import os,sys,hashlib,subprocess
 from pathlib import Path

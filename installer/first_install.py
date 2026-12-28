@@ -4,7 +4,7 @@ from pathlib import Path
 import argparse,hashlib,io,json,os,re,shlex,subprocess,sys,tarfile,tempfile,time,zipfile
 from first_install.archive import inspect,assemble,download,file_sha
 from first_install import offline
-from first_install.layout import MODEL_IDS,HASHES,ROOTS,SYSTEM_FILES,ORIGINALS,WAMPY,APPCFG,QEGLFS,QEGLFS_VENDOR,QEGLFS_WAMPY_SHA256,QEGLFS_STOCK_SHA256,WAMPY_SHA256,RADIO_MD5,FINALIZED
+from first_install.layout import MODEL_IDS,HASHES,ROOTS,SYSTEM_FILES,ORIGINALS,WAMPY,APPCFG,QEGLFS,QEGLFS_VENDOR,QEGLFS_WAMPY_SHA256,QEGLFS_STOCK_SHA256,WAMPY_SHA256,RADIO_MD5,FINALIZED,SPACE_MARGINS
 from first_install.transaction import script
 from device_text import write_lf
 from remix import Device,B,require
@@ -65,7 +65,7 @@ def required_space(manifest):
  for mount,prefix in [('/system','system/'),('/contents','contents/'),('/data','data/')]:
   need=sum(s['size'] for n,s in manifest['files'].items() if n.startswith(prefix))
   if mount=='/contents':need=3*sum(s['size'] for s in manifest['files'].values())
-  result[mount]=need+64*1024*1024
+  result[mount]=need+SPACE_MARGINS[mount]
  return result
 
 def space(d,manifest):

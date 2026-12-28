@@ -3,6 +3,16 @@ from pathlib import PurePosixPath
 SYSTEM_ROOTS = ['system/vendor/rockbox-zx300', 'system/vendor/sony/fonts-zx300']
 CONTENT_ROOTS = ['contents/.astrapod-zx300/fonts-r14']
 DATA_ROOTS = ['data/wifi-zx300', 'data/zx-dav2']
+# Space headroom is per mount, not a blanket 64 MiB.  ZX300's /data
+# (mmcblk0p28, /emmc@usrdata) is only ~36 MiB; its WiFi/WebDAV payload is
+# ~7.7 MiB.  /system needs room for the original Wampy copy and a temporary
+# qeglfs copy while the first-install transaction runs.  /contents is large,
+# so it keeps the larger staging cushion.
+SPACE_MARGINS = {
+    '/system': 16 * 1024 * 1024,
+    '/data': 8 * 1024 * 1024,
+    '/contents': 64 * 1024 * 1024,
+}
 SYSTEM_FILES = ['system/vendor/sony/bin/ZX300NativeUI','system/vendor/sony/bin/ZX300NativeUI.mode',
  'system/vendor/sony/lib/libzx300_display_r7.so','system/vendor/sony/lib/libzx300_pacing.so']
 FINALIZED='/data/zx300-remix-first/finalized'

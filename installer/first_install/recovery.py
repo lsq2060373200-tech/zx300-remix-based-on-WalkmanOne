@@ -12,7 +12,7 @@ import shlex
 import tempfile
 
 from .archive import inspect, file_sha
-from .layout import WAMPY, APPCFG, QEGLFS, QEGLFS_WAMPY_SHA256, QEGLFS_STOCK_SHA256, WAMPY_SHA256
+from .layout import WAMPY, APPCFG, QEGLFS, QEGLFS_WAMPY_SHA256, QEGLFS_STOCK_SHA256, WAMPY_SHA256, SPACE_MARGINS
 from .transaction import script, B
 from .services import stop_wampy_script
 from device_text import write_lf
@@ -141,7 +141,7 @@ def resume(d, bundle, backup_dir, apply, check, storage_ready, idle):
     d.shell('B='+B+'\nSTAGE='+stage+'\nSTATE='+STATE+'\nBACKUP='+r['backup']+'\nset -eu\n'+guard)
     verify_files(d,{stage+'/payload/'+n:s['sha256'] for n,s in m['files'].items()})
     for mount in ('/system','/contents'):
-        need = sum(s['size'] for n,s in m['files'].items() if n.startswith(mount[1:]+'/'))+64*1024*1024
+        need = sum(s['size'] for n,s in m['files'].items() if n.startswith(mount[1:]+'/'))+SPACE_MARGINS[mount]
         free = int(d.shell(B+' df -k '+mount+' | '+B+" awk 'END{print $4}'"))*1024
         require(free>need, 'Not enough additional space for recovery on '+mount)
     if not apply:
