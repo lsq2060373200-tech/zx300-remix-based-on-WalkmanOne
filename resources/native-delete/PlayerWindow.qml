@@ -170,6 +170,9 @@ Item {
     Timer {
         interval: 300; repeat: true; running: true
         onTriggered: {
+            var w = playerWindow;
+            while (w && w.objectName !== screenController.windowID) w = w.parent;
+            if (!w) return;
             if (!wBusy) {
                 wBusy = true;
                 var x = new XMLHttpRequest();
