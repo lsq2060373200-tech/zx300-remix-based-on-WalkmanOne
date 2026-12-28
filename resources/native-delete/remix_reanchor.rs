@@ -21,7 +21,7 @@ const JSON: &[u8] = b"/contents/ZX300-Remix/library.json\0";
 const O_RDONLY: i32 = 0;
 static mut BUF: [u8; 4 * 1024 * 1024] = [0; 4 * 1024 * 1024];
 
-fn write_all(mut fd: i32, mut p: &[u8]) {
+fn write_all(fd: i32, mut p: &[u8]) {
     while !p.is_empty() {
         let r = unsafe { write(fd, p.as_ptr(), p.len()) };
         if r <= 0 {
@@ -114,7 +114,7 @@ pub extern "C" fn _start() -> ! {
         let mut name_len = 0usize;
         let mut have_name = false;
         let mut path = [0u8; 1024];
-        let mut path_len = 0usize;
+        let mut path_len: usize;
         let mut idx = 0usize;
         let mut i = 0usize;
         while i < total {

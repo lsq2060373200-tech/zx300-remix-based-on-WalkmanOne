@@ -2,7 +2,8 @@
 # Delete-current worker for the ZX300 native player.
 # The HTTP handler starts this only after the delete-enabled gate exists.
 # It switches away first, verifies MediaStore moved, then removes the old
-# file and rescans MTPDB.  Queue re-anchoring is added separately.
+# file and rescans MTPDB.  If the queue has no next row, it re-anchors to
+# the next All Songs row before deleting.
 B=/system/xbin/busybox
 BASE=/system/vendor/rockbox-zx300
 ROOT=/contents/ZX300-Remix
@@ -10,6 +11,7 @@ OUT=$ROOT/delstat
 LOG=$ROOT/delete.log
 REQ=$ROOT/auto_next_req
 ACK=$ROOT/auto_next_ack
+MEDIA_PID=
 
 $B mkdir -p "$ROOT" 2>/dev/null || true
 
@@ -18,7 +20,11 @@ status() {
 }
 
 current_file() {
-    pid=$($B ps 2>/dev/null | $B awk '/\{MediaStoreServi\}/ {print $1; exit}')
+    pid=$MEDIA_PID
+    if test -z "$pid"; then
+        pid=$($B ps 2>/dev/null | $B awk '/\{MediaStoreServi\}/ {print $1; exit}')
+        MEDIA_PID=$pid
+    fi
     test -n "$pid" || return 1
     for f in /proc/$pid/fd/*; do
         target=$($B readlink "$f" 2>/dev/null) || continue
@@ -58,12 +64,13 @@ send_key() {
     /system/bin/sendevent "$ev" 0 0 0
 }
 
-run_reanchor() {
+build_index() {
+    "$BASE/network/remix-local-index" /db/MTPDB.dat "$ROOT/library.json" >> "$LOG" 2>&1
+}
+
+resolve_target() {
     printf '%s\n' "$1" > "$ROOT/reanchor.path"
     $B sync 2>/dev/null || true
-    if ! "$BASE/network/remix-local-index" /db/MTPDB.dat "$ROOT/library.json" >> "$LOG" 2>&1; then
-        return 1
-    fi
     i=0
     while test "$i" -lt 5; do
         "$BASE/network/remix-reanchor" > "$ROOT/reanchor.out" 2>> "$LOG" && return 0
@@ -71,6 +78,11 @@ run_reanchor() {
         i=$((i + 1))
     done
     return 1
+}
+
+run_reanchor() {
+    build_index || return 1
+    resolve_target "$1"
 }
 
 if test "${1:-}" = "now"; then
@@ -115,17 +127,20 @@ if test "$moved" != 1; then
     # Queue is a single track or at its boundary.  Re-anchor to the
     # next All Songs row before deleting, then verify MediaStore moved.
     status SEEK_NEXT "$old"
-    if ! run_reanchor "$old"; then
+    if ! build_index; then
+        status INDEX_FAIL "$old"
+        exit 1
+    fi
+    if ! resolve_target "$old"; then
         status INDEX_FAIL "$old"
         exit 1
     fi
     idx=$($B cut -f1 "$ROOT/reanchor.out")
-    title=$($B cut -f2 "$ROOT/reanchor.out")
     case "$idx" in
         ''|*[!0-9]*) status INDEX_FAIL "$old"; exit 1 ;;
     esac
     nidx=$((idx + 1))
-    if ! run_reanchor "@$nidx"; then
+    if ! resolve_target "@$nidx"; then
         status FAIL no_next
         exit 1
     fi
