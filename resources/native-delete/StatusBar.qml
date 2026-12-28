@@ -75,7 +75,7 @@ Rectangle {
 
     Timer {
         id: wmFall
-        interval: 45000
+        interval: 300000
         repeat: false
         onTriggered: {
             if (wmDelOn) wmShow("删除超时", 1000)

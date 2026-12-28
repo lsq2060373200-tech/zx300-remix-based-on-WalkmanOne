@@ -8,6 +8,8 @@ BASE=/system/vendor/rockbox-zx300
 ROOT=/contents/ZX300-Remix
 OUT=$ROOT/delstat
 LOG=$ROOT/delete.log
+REQ=$ROOT/auto_next_req
+ACK=$ROOT/auto_next_ack
 
 $B mkdir -p "$ROOT" 2>/dev/null || true
 
@@ -63,6 +65,7 @@ fi
 
 cleanup() {
     $B rm -rf "$ROOT/.delete.lock" 2>/dev/null || true
+    $B rm -f "$REQ" "$ACK" "$ROOT/reanchor.out" "$ROOT/reanchor.path" 2>/dev/null || true
 }
 trap cleanup EXIT
 
@@ -74,8 +77,15 @@ if test -e /db/MTPDB.dat.scanning1; then
     status FAIL scanner_busy
     exit 1
 fi
+$B rm -f "$REQ" "$ACK" 2>/dev/null || true
 
 old=$(current_file) || { status FAIL no_current; exit 1; }
+if test -f "$ROOT/delete-test-only"; then
+    case "$old" in
+        /contents/MUSIC/RemixDeleteTest/*|/contents_ext/MUSIC/RemixDeleteTest/*) ;;
+        *) status FAIL test_only; exit 1 ;;
+    esac
+fi
 ev=$(keyboard_event) || { status FAIL no_wmport; exit 1; }
 status RUNNING "$old"
 send_key "$ev" 163
@@ -107,8 +117,49 @@ status SCANNING "$old"
 LD_LIBRARY_PATH=/system/lib:/system/vendor/sony/lib:/lib \
     "$BASE/network/sony-db-scan" 12 >> "$LOG" 2>&1
 rc=$?
-if test "$rc" -eq 0; then
+if test "$rc" -ne 0; then
+    status SCAN_FAIL "$old"
+    exit 1
+fi
+
+# Rebuild the All Songs index and ask PlayerWindow's QML controller to
+# re-anchor the queue to the now-playing file.  The controller calls
+# /ack after it has selected the target row.
+now=$(current_file) || { status FAIL no_current_after; exit 1; }
+status REANCHOR "$now"
+printf '%s\n' "$now" > "$ROOT/reanchor.path"
+$B sync 2>/dev/null || true
+if ! "$BASE/network/remix-local-index" /db/MTPDB.dat "$ROOT/library.json" >> "$LOG" 2>&1; then
+    status INDEX_FAIL "$old"
+    exit 1
+fi
+# The vfat /contents write can be momentarily invisible to a new process.
+i=0
+while test "$i" -lt 5; do
+    "$BASE/network/remix-reanchor" > "$ROOT/reanchor.out" 2>> "$LOG" && break
+    $B usleep 200000
+    i=$((i + 1))
+done
+if test "$i" -ge 5; then
+    status INDEX_FAIL "$old"
+    exit 1
+fi
+idx=$($B cut -f1 "$ROOT/reanchor.out")
+title=$($B cut -f2- "$ROOT/reanchor.out")
+case "$idx" in
+    ''|*[!0-9]*) status INDEX_FAIL "$old"; exit 1 ;;
+esac
+tok=$($B date +%s)
+$B rm -f "$ACK"
+$B printf 'RE:%s\t%s\t%s\n' "$tok" "$idx" "$title" > "$REQ.tmp"
+$B mv -f "$REQ.tmp" "$REQ"
+i=0
+while test ! -f "$ACK" && test "$i" -lt 75; do
+    $B usleep 200000
+    i=$((i + 1))
+done
+if test -f "$ACK"; then
     status DONE "$old"
 else
-    status SCAN_FAIL "$old"
+    status RE_TIMEOUT "$old"
 fi

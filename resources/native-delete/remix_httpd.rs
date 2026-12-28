@@ -39,6 +39,8 @@ const LOCK: &[u8] = b"/contents/ZX300-Remix/.delete.lock\0";
 const DELSTAT: &[u8] = b"/contents/ZX300-Remix/delstat\0";
 const PIDFILE: &[u8] = b"/tmp/zx300-remix-httpd.pid\0";
 const WORKER: &[u8] = b"/system/vendor/rockbox-zx300/network/remix-delete-worker.sh\0";
+const REQ: &[u8] = b"/contents/ZX300-Remix/auto_next_req\0";
+const ACK: &[u8] = b"/contents/ZX300-Remix/auto_next_ack\0";
 
 #[repr(C)]
 struct SockAddr {
@@ -152,6 +154,21 @@ fn serve(fd: i32) {
             }
         }
         respond(fd, b"IDLE");
+    } else if path == b"/nextreq" {
+        let mut b = [0u8; 1024];
+        let f = unsafe { open(REQ.as_ptr(), O_RDONLY, 0) };
+        if f >= 0 {
+            let r = unsafe { read(f, b.as_mut_ptr(), b.len()) };
+            unsafe { close(f) };
+            if r > 0 {
+                respond(fd, &b[..r as usize]);
+                return;
+            }
+        }
+        respond(fd, b"NONE");
+    } else if path == b"/ack" {
+        write_file(ACK, b"ACK\n");
+        respond(fd, b"OK");
     } else if path == b"/del" {
         let g = unsafe { open(GATE.as_ptr(), O_RDONLY, 0) };
         if g < 0 {
