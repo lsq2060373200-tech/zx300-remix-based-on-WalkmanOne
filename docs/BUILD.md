@@ -2,7 +2,7 @@
 
 新安装请先按 [AI 更新指南](../Agent_Install_Gudie.md) 和 [当前配置安装资料](CURRENT_INSTALL.md) 核对远程 `main` 的完整提交与当前 B 路线配置；从原厂/Wampy 基础重装时再阅读[源码首装流程](FIRST_INSTALL.md)。使用新的构建目录，仅使用同一提交的工具、补丁和本轮产物。上游依赖继续遵守仓库内的锁文件。
 
-当前参考配置的 `libzx300_player_bridge.so` 和 `hgrm-bridge-launch.sh` 以及 Cinder WiFi 模块不在 `scripts/build_first_install_native.sh` 的核心首装载荷中；bridge 协议 helper 已由该脚本构建并纳入 core。bridge 构建见 [PlayerService bridge](../tools/native-cloud/WALKMAN_PLAYER_NOTES.md)，WiFi 所需文件和部署见 [当前配置安装资料](CURRENT_INSTALL.md)。
+当前参考配置的 `libzx300_player_bridge.so` 和 `hgrm-bridge-launch.sh` 以及 WiFi 模块不在 `scripts/build_first_install_native.sh` 的核心首装载荷中；bridge 协议 helper 已由该脚本构建并纳入 core。bridge 构建见 [PlayerService bridge](../tools/native-cloud/WALKMAN_PLAYER_NOTES.md)，WiFi 所需文件和部署见 [当前配置安装资料](CURRENT_INSTALL.md)。
 
 ## 可独立复现的部分
 
@@ -58,7 +58,7 @@ Sony 的 libMali_linux.so、音频服务、平台插件和设备接口从用户�
 
 ## 从当前提交构建首装核心包
 
-`scripts/package_first_install.py --version ...` 可写入明确的当前包版本；本次源码修订仍以 `source_commit` 为准。上游 `v0.4.0` Release 的 core 附件已失效；需要旧补档时使用 [核心包补档](CORE_PACKAGE_0.4.0.md)，不要从其他历史 Release 或旧 EXE 内置地址补取同名核心包。当前 fork 的当前版 core 不再依赖旧补档，但需显式传入当前 bridge、Cinder WiFi 目录及其许可文件。
+`scripts/package_first_install.py --version ...` 可写入明确的当前包版本；本次源码修订仍以 `source_commit` 为准。上游 `v0.4.0` Release 的 core 附件已失效；需要旧补档时使用 [核心包补档](CORE_PACKAGE_0.4.0.md)，不要从其他历史 Release 或旧 EXE 内置地址补取同名核心包。当前 fork 的当前版 core 不再依赖旧补档，但需显式传入当前 bridge、WiFi 目录及其许可文件。
 
 先用 `scripts/build_first_install_native.sh` 重建 native，再运行 `scripts/package_first_install.py`；`--native` 指向本次 native 目录，`--build-workspace` 指向含锁定依赖和既有 AstraPod 构建产物的工作区。当前版打包示例：
 
@@ -70,7 +70,7 @@ python3 -B scripts/package_first_install.py \
   --out ../remix-build/core.zip
 ```
 
-`--wifi-dir` 需要含 Cinder 的四个内核模块和 `wpa_supplicant`、`wpa_cli`、`iw`、`dhcp.sh`；包内会从仓库 `LICENSES/` 带入 Cinder WiFi GPL-2.0 文本、Wi-Fi 第三方通知、第三方许可证文本和源码提供说明。当前 WiFi-only 包不包含 Cinder 主程序代码和 PolyForm Noncommercial 许可；`wifi/` 组件按 Cinder 仓库说明使用 GPL-2.0，仍需遵守 GPL/LGPL/BSD/ISC 等上游许可证和源码提供义务。详见 [Cinder WiFi 组件与许可声明](CINDER_LICENSE.md)。无 Wampy 首装使用 `installer/first_install.py prepare --base walkman-one --bootstrap walkman-one-adb --core ...`，不会下载 Wampy 安装器材料。
+`--wifi-dir` 需要含 WiFi 组件的四个内核模块和 `wpa_supplicant`、`wpa_cli`、`iw`、`dhcp.sh`；包内会从仓库 `LICENSES/` 带入 WiFi GPL-2.0 文本、Wi-Fi 第三方通知、第三方许可证文本和源码提供说明。当前包不包含上游主程序代码和 PolyForm Noncommercial 许可；`wifi/` 组件按该组件上游说明使用 GPL-2.0，仍需遵守 GPL/LGPL/BSD/ISC 等上游许可证和源码提供义务。详见 [WiFi 组件与许可声明](WIFI_LICENSE.md)。无 Wampy 首装使用 `installer/first_install.py prepare --base walkman-one --bootstrap walkman-one-adb --core ...`，不会下载 Wampy 安装器材料。
 
 本地源码安装记录 `source_commit` 和构建产物的 SHA-256。无需编辑仓库里的分发元数据或历史包摘要。
 

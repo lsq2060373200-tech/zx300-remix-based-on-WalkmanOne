@@ -21,7 +21,7 @@
 namespace pl = pst::playservice;
 namespace ps = pst::services::playerservice;
 
-// The public vtable of pst::playservice::PlayEventListener, mapped by Cinder's
+// The public vtable of pst::playservice::PlayEventListener, mapped by the player app's
 // on-device analysis. Keep this layout synchronized with the ABI header.
 namespace pst { namespace playservice {
 class PlayEventListener {

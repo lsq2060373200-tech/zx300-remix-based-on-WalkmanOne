@@ -34,7 +34,7 @@
 - 私人漫游：主页“收藏与发现”与播放页更多菜单均可开启/退出；滚动队列最多 8 首，只保留播放页和歌词页，其余播放工具图标保留但置灰禁用，播放模式键禁用；退出时停止播放并恢复进入前的普通队列和位置，不自动续播。
 - 文件 WebDAV：索尼主页第二页下方“文件共享”入口（文件夹图标正下方最后格）；默认关闭，页面控制 WiFi 和共享；WebDAV 根目录为并列的 `INTERNAL/`（本机存储）与 `SDCARD/`（SD 卡）；页面内 WiFi 选择器可扫描附近网络并输入密码连接，不打开网易云；默认关闭共享，关闭页面会停止共享并断开 WiFi。设备备份、固件、CFW 等目录不显示。源码与部署见 [文件 WebDAV](docs/WEBDAV.md)。
 - 播放/音效：`HgrmMediaPlayerApp` 内的 `libzx300_player_bridge.so` 接管库存 PlayerService，网易云音频由 Sony 引擎/音效链处理；音效页的 DSEE HX Custom、Dynamic Normalizer、EQ10Band、DC Phase、Vinyl 编辑库存 `EffectCtrlDmp`；当前参考配置为 VPT-free；旧 R25.7 本地 DSEE/PCM helper 已移除。
-- 网络：QML 支持 WiFi 扫描、连接、忘记网络；蓝牙 PAN 已移除。WiFi 需要单独的 Cinder NW-A50 模块/用户态部署。
+- 网络：QML 支持 WiFi 扫描、连接、忘记网络；蓝牙 PAN 已移除。WiFi 需要单独的 WiFi 模块/用户态部署。
 - 在线曲库刷新：`sony-db-scan` 在不重启 Sony 服务框架的情况下触发 MediaStoreService 扫描。
 - 其他上游功能（每日推荐、离线缓存等）仍在本 fork 源码中；AstraPod 不在当前参考配置中。
 
@@ -205,7 +205,7 @@ python3 tools/install_optional_features.py --check --serial <serial>
 - 网易云播放走库存 PlayerService；音效页读取/修改库存 EffectCtrlDmp，VPT-free；旧 R25.7/PCM 回退已移除。
 - 播放没有同名 `.lrc` 的本地曲目，确认歌词页先显示“正在在线获取歌词…”，随后出现同步歌词且同目录生成 `.lrc`；已有 `.lrc` 不得被覆盖。
 - 如安装状态栏电量补丁，确认原版电池图仍在、左侧 `NN%` 与 `capacity` 一致，三处 `HgrmMediaPlayerApp` 副本为相同补丁文件。
-- WiFi 已部署时检查扫描/连接；未部署时不得把缺少 Cinder 模块误报为 Remix 故障。
+- WiFi 已部署时检查扫描/连接；未部署时不得把缺少 WiFi 模块误报为 Remix 故障。
 - 重启后运行 `python3 tools/install_optional_features.py --check --serial <serial>`；应输出 `RESULT=ADDONS_READY`、`QML_ENTRY=READY`、`QML_XHR_ALLOW_FILE_READ=READY`。若输出 incomplete，先补齐对应 overlay/补丁，不要把缺少的可选功能报告为已安装。
 - 完成后再报告 `source_commit`、各文件 SHA-256、备份路径、修改文件、完整 overlay/可选补丁状态、验证结果和未验证项目。
 

@@ -42,7 +42,7 @@ namespace playservice {
 // So the original RE guess was right after all. The reason 2 looked lethal on the first attempt
 // (GetBinderLastError()=4 and the device rebooted) is that it was sent straight from Idle while a
 // leaked SoundService Music track was still held — NOT because the value is wrong. Idle ->
-// Executing is not a legal OMX transition; the engine must pass through Pause. cinder_audio's
+// Executing is not a legal OMX transition; the engine must pass through Pause. the audio engine's
 // play_tracks therefore does Pause THEN Play, which is the OMX lifecycle the renderer expects.
 enum class playstate_t : int { Stop = 0, Pause = 1, Play = 2 };
 
@@ -72,9 +72,9 @@ class  TrackSequence;
 // always fine and only ◁ could kill the player.
 //
 // WHAT IT COST. Passing NULL faulted inside Sony's client, and a SIGSEGV inside a guarded call is
-// exactly what `g_ipc_dead` is for: cinder-home unwinds, refuses ALL further Sony IPC for the boot,
+// exactly what `g_ipc_dead` is for: the player app unwinds, refuses ALL further Sony IPC for the boot,
 // and the device becomes a UI that cannot pause, skip, sleep its panel or drive Bluetooth volume
-// until it is restarted. Observed on device 2026-09-02 00:23 (cinderhome.log.1 @134.479):
+// until it is restarted. Observed on device 2026-09-02 00:23 (player.log.1 @134.479):
 //
 //     GUARDED CALL FAULTED : sig=11 PC=0xb6b520d4 addr=(nil)
 //       libPlayerServiceClient.so(...PlayController::PrevTrack(...PrevTrackOption const*)+0x13)
@@ -205,7 +205,7 @@ private:
 // and destroy it via the exported dtor (through the shared_ptr deleter). No fields modeled: the
 // real ctor lays them out; we just give it room.
 // OneTrackMode — the repeat-one control. MEASURED ON DEVICE 2026-08-26 by sweeping the value
-// (cinder-probe --repeatsweep): On is 2, NOT 1. Values 0 and 1 both let the track run to the end
+// (the probe --repeatsweep): On is 2, NOT 1. Values 0 and 1 both let the track run to the end
 // and stop; 2 wrapped cleanly (318333/318333 -> 1000/318333, still playing, same URI).
 //
 // The old guess of 1 is why repeat-one had never worked: it was applied correctly, before

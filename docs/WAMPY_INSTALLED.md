@@ -46,7 +46,7 @@ python3 -B installer/first_install.py --serial YOUR_ADB_SERIAL install \
 python3 -B installer/first_install.py --serial YOUR_ADB_SERIAL verify
 ```
 
-这里的 `doctor/install/verify` **不加** `--bootstrap walkman-one-adb`，默认就是 Wampy 分支。当前 release 的完整包已带入 bridge、WiFi/Cinder、launcher、cloud-music、QML、WebDAV 和当前启动脚本，你不需要再依赖旧 `0.4.0` core 的旧桥接组件。
+这里的 `doctor/install/verify` **不加** `--bootstrap walkman-one-adb`，默认就是 Wampy 分支。当前 release 的完整包已带入 bridge、WiFi、launcher、cloud-music、QML、WebDAV 和当前启动脚本，你不需要再依赖旧 `0.4.0` core 的旧桥接组件。
 
 `verify` 通过后，再执行 Wampy 最终清理：
 
@@ -80,11 +80,11 @@ Wampy 分支的 first_install 事务会把安装阶段的 `HgrmMediaPlayerApp.ap
 - Wampy 最终清理不是 overlay 更新的一部分；
 - 当前 release 的完整包不是 overlay 安装器，不能直接整包覆盖现有机器。
 
-## 如果设备已有 Cinder/WiFi 数据
+## 如果设备已有 WiFi 数据
 
 当前 Wampy 首装检查要求 `/data/wifi-zx300`、`/data/zx-dav2` 等 data roots 尚不存在，以避免覆盖用户网络配置。若设备已经有这些目录，`doctor` 会停止：
 
-- 不要手工删除 `wpa.conf`、Cinder 或 WebDAV 数据；
+- 不要手工删除 `wpa.conf`、WiFi 或 WebDAV 数据；
 - 已有 Remix 基线时按 overlay 指南更新；
 - 没有 Remix 基线时，先保留这些目录并人工核对，不要强行套用本文事务。
 
@@ -97,4 +97,4 @@ Wampy 分支的 first_install 事务会把安装阶段的 `HgrmMediaPlayerApp.ap
 
 ## 许可
 
-当前 release 完整包包含 Cinder 的 `wifi/` 组件；该组件按 Cinder 仓库自身说明使用 GPL-2.0，并携带 GPL-2.0 文本、第三方通知和 GPL/LGPL 源码提供说明。当前 WiFi-only 包不包含 Cinder 主程序代码、Cinder 根目录源码或 PolyForm Noncommercial 许可；如果以后加入 Cinder 主程序，需要重新按 PolyForm 处理。详见 [Cinder WiFi 组件与许可声明](CINDER_LICENSE.md)。
+当前 release 完整包包含 WiFi 组件；该组件按上游说明使用 GPL-2.0，并携带 GPL-2.0 文本、第三方通知和 GPL/LGPL 源码提供说明。当前包不包含上游主程序代码、上游根目录源码或 PolyForm Noncommercial 许可；如果以后加入上游主程序，需要重新按 PolyForm 处理。详见 [WiFi 组件与许可声明](WIFI_LICENSE.md)。

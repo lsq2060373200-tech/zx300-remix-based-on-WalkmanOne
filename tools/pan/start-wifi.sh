@@ -1,7 +1,7 @@
 #!/system/bin/sh
-# One-shot Wi-Fi bring-up for ZX300A, using the Cinder NW-A50 Wi-Fi modules.
+# One-shot Wi-Fi bring-up for ZX300A, using the WiFi modules.
 # Started in the background by remix-boot.sh (or a legacy Wampy boot wrapper);
-# logs to /data/wifi-zx300/boot.log. Requires the Cinder module/userland files
+# logs to /data/wifi-zx300/boot.log. Requires the WiFi module/userland files
 # described in docs/CURRENT_INSTALL.md.
 B=/system/xbin/busybox
 D=/data/wifi-zx300

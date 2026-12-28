@@ -1,6 +1,6 @@
 # 无 Wampy 首装设计：Walkman One + root ADB
 
-> **状态：代码已实现，尚未真机验证。** `tools/remix_boot_image.py --direct`、`first_install.py --bootstrap walkman-one-adb` 的 doctor/install/verify/rollback、boot/appcfg 备份和主机测试已完成；Cinder/boot/真正的 Walkman One 设备仍需第二台真机验收。原有 Wampy 路径保持不变；已有当前 Remix 基线的 B 路线 overlay 更新不需要 Wampy；已经装过 Wampy、尚无 Remix 的设备请走 [Wampy 已安装设备分支](WAMPY_INSTALLED.md)，不要使用本页的无 Wampy 事务。不要在没有备份的实体设备上直接试写 boot。
+> **状态：代码已实现，尚未真机验证。** `tools/remix_boot_image.py --direct`、`first_install.py --bootstrap walkman-one-adb` 的 doctor/install/verify/rollback、boot/appcfg 备份和主机测试已完成；WiFi/boot/真正的 Walkman One 设备仍需第二台真机验收。原有 Wampy 路径保持不变；已有当前 Remix 基线的 B 路线 overlay 更新不需要 Wampy；已经装过 Wampy、尚无 Remix 的设备请走 [Wampy 已安装设备分支](WAMPY_INSTALLED.md)，不要使用本页的无 Wampy 事务。不要在没有备份的实体设备上直接试写 boot。
 
 ## 1. 目标与边界
 
@@ -139,7 +139,7 @@ Wampy 路径保持原样；新模式必须显式选择，不得自动回退到 W
 - `installer/first_install/direct.py`：Wampy-free 的 doctor、安装、备份、回滚和 verify；
 - `installer/first_install/layout.py`：加入 `/data/wifi-zx300`、`/data/zx-dav2` 数据 root；
 - `installer/first_install.py`：新增 `--bootstrap walkman-one-adb`，保留默认 Wampy 路径；
-- `scripts/package_first_install.py`：当前版 core 可带入 bridge、WiFi/Cinder、WebDAV、launcher、cloud-music、QML；
+- `scripts/package_first_install.py`：当前版 core 可带入 bridge、WiFi、WebDAV、launcher、cloud-music、QML；
 - 主机测试：`installer/tests/test_direct_install.py` 覆盖脚本生成、Wampy 排除、boot 先备份后写入及回滚顺序。
 
 尚未真机验证：

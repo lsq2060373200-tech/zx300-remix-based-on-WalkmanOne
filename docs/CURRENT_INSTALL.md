@@ -14,7 +14,7 @@
 | 播放 | 网易云的 `network/cloud-player` 是 bridge 协议 helper；`libzx300_player_bridge.so` 在 Sony `HgrmMediaPlayerApp` 内接管库存 PlayerService/SoundService；音量按实际输出分开：有线走 ALSA `master volume`，蓝牙走 BtTransmitterService AVRCP 步进并回写真实电平；播放时 probe 向 Sony 补报 cloud 状态，禁用 AutoSleep。 |
 | 音效 | 主路径使用库存 `EffectCtrlDmp`；VPT-free。旧 C PCM 与 R25.7 本地 DSEE 回退已移除。 |
 | 状态栏电量 | 保留原版电池图，在左侧用纯白文字显示 `NN%`；通过库存 `HgrmMediaPlayerApp` 的补丁安装，见 [库存状态栏电量补丁](STOCK_BATTERY.md)。 |
-| 网络 | WiFi（Cinder NW-A50 模块；`/data/wifi-zx300`）；蓝牙 PAN 已移除；当前参考机使用 WiFi；休眠后网关检查失败会自动复位 `/dev/wmtWifi` 并重连已保存网络。 |
+| 网络 | WiFi（WiFi 模块；`/data/wifi-zx300`）；蓝牙 PAN 已移除；当前参考机使用 WiFi；休眠后网关检查失败会自动复位 `/dev/wmtWifi` 并重连已保存网络。 |
 | AstraPod | AstraPod 不在当前参考配置中。 |
 
 关键不变量：
@@ -36,7 +36,7 @@
 3. **原厂 / 已安装 Wampy 的基础设备**：先按 [源码首装](FIRST_INSTALL.md) 使用 Wampy 开启 root ADB、`first_install`、`verify`、`finalize`，得到 Remix init + 库存 qeglfs + probe 基础层（旧补档 core 见 [核心包补档](CORE_PACKAGE_0.4.0.md)）；之后按本页和 [AI 更新指南](../Agent_Install_Gudie.md) 安装 bridge、当前脚本和 WiFi 组件。已经装过 Wampy、还没有 Remix 的设备请按 [Wampy 已安装设备分支](WAMPY_INSTALLED.md) 执行，不要选 `walkman-one-adb`。
 4. 其他机型、其他固件、没有匹配基线或存在未完成事务的设备：停止，不要套用本页。
 
-旧 `0.4.0` core 只解决启动/probe 基础层，不包含当前 bridge 库、`hgrm-bridge-launch.sh`、WiFi/Cinder、launcher、cloud-music、QML 和 WebDAV。当前版 core 用 `scripts/package_first_install.py` 从本机当前构建物重新生成，可把这些组件一并带入；当前 WiFi-only 包中的 Cinder `wifi/` 组件按其自身说明使用 GPL-2.0，并携带第三方通知和 GPL/LGPL 源码提供说明；Cinder 主程序/PolyForm 许可不在包内。当前 release：<https://github.com/lsq2060373200-tech/zx300-remix-based-on-WalkmanOne/releases/tag/v0.4.0-current.20261228>。详见 [Cinder WiFi 组件与许可声明](CINDER_LICENSE.md)。当前参考机仍采用分段 overlay 验证，无 Wampy 直装和从原厂一路到 WiFi 的单事务都尚未完成第二台真机验收。
+旧 `0.4.0` core 只解决启动/probe 基础层，不包含当前 bridge 库、`hgrm-bridge-launch.sh`、WiFi、launcher、cloud-music、QML 和 WebDAV。当前版 core 用 `scripts/package_first_install.py` 从本机当前构建物重新生成，可把这些组件一并带入；当前包中的 WiFi 组件按其自身说明使用 GPL-2.0，并携带第三方通知和 GPL/LGPL 源码提供说明；上游主程序/PolyForm 许可不在包内。当前 release：<https://github.com/lsq2060373200-tech/zx300-remix-based-on-WalkmanOne/releases/tag/v0.4.0-current.20261228>。详见 [WiFi 组件与许可声明](WIFI_LICENSE.md)。当前参考机仍采用分段 overlay 验证，无 Wampy 直装和从原厂一路到 WiFi 的单事务都尚未完成第二台真机验收。
 
 ## 安装材料去向
 
@@ -71,7 +71,7 @@
 
 ## WiFi 补充材料
 
-当前参考机的 WiFi 使用 [Cinder](https://github.com/superwilso/Cinder) 的 NW-A50 模块及用户态工具（按该项目的来源与许可说明使用匹配 release）。Cinder 二进制不提交本仓库，而是由 GitHub release 按 [Cinder WiFi 组件与许可声明](CINDER_LICENSE.md) 附带 GPL-2.0、第三方通知和源码提供说明后分发；Cinder 主程序应用和 PolyForm 许可不包含在当前 WiFi-only 包。本项目提供 `start-wifi.sh`、`wifictl.sh` 和 QML/服务端网络接口。
+当前参考机的 WiFi 使用独立的 WiFi 组件及用户态工具（按该组件上游来源与许可说明使用匹配 release）。WiFi 组件二进制不提交本仓库，而是由 GitHub release 按 [WiFi 组件与许可声明](WIFI_LICENSE.md) 附带 GPL-2.0、第三方通知和源码提供说明后分发；上游主程序应用和 PolyForm 许可不包含在当前包。本项目提供 `start-wifi.sh`、`wifictl.sh` 和 QML/服务端网络接口。
 
 `/data/wifi-zx300/` 至少需要：
 

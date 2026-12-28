@@ -1,9 +1,9 @@
 // effect_abi.hpp — hand-written declarations of Sony's sound-effect control API
 // (libEffectCtrlDmp.so → pst::services::sound::EffectCtrlDmp), reconstructed by offline RE
-// (analysis/RE_playerservice_sound.md, 2026-06-26). These cover EVERY effect on the Cinder Sound
+// (analysis/RE_playerservice_sound.md, 2026-06-26). These cover EVERY effect on the PlayerService Sound
 // + EQ screens, including applying effects to Bluetooth output (goal #7).
 //
-// USAGE: build cinder-audio/src/effect_shim.cpp the same way as player_shim.cpp (clang
+// USAGE: build the effect shim the same way as player_shim.cpp (clang
 // -stdlib=libc++, linked against the device libEffectCtrlDmp/libc++), expose a flat C ABI, and
 // wire the EQ screen's Action::EqChanged -> SetEq10BandValue and the Sound toggles -> the
 // matching setters. All methods below are NON-virtual exported members (called directly by
@@ -13,12 +13,12 @@
 //  1. SIZING: EffectCtrlDmp has a default ctor; before `new EffectCtrlDmp()` you MUST reserve its
 //     real object size (RE the ctor's highest write offset) like easel_abi.hpp's kCuiAppModuleRealSize,
 //     or the device ctor overflows the heap (the 2026-06-25 sizing bug). Placeholder below.
-//  2. GUARD: every call here is a Sony-service call — invoke behind cinder-home's run_guarded
-//     crash+hang guard, and validate with cinder-probe isolation before any boot-path use.
+//  2. GUARD: every call here is a Sony-service call — invoke behind the player app's run_guarded
+//     crash+hang guard, and validate with the probe isolation before any boot-path use.
 //
 // ENUM VALUES marked TBD need confirming on device (short disasm of the setter, or a probe). The
 // band index is 0..9 for the 10-band EQ; gain is an int (dB; range to confirm — Sony UIs are
-// usually ±10 dB). Cinder's EQ currently uses ±6; map accordingly.
+// usually ±10 dB). the player app's EQ currently uses ±6; map accordingly.
 #pragma once
 #include <cstddef>
 
@@ -27,7 +27,7 @@ namespace pst { namespace services { namespace sound {
 // --- effect enums (names confirmed from symbols; integer values TBD on device) ---
 enum class Eq10Band : int { B32=0, B64=1, B125=2, B250=3, B500=4, B1k=5, B2k=6, B4k=7, B8k=8, B16k=9 };
 enum class Eq6Band : int { /* TBD 0..5 */ };
-// MEASURED 2026-08-17 (`cinder-probe --tone`). SetEq6BandPreset is the rare setter with a visible
+// MEASURED 2026-08-17 (`the probe --tone`). SetEq6BandPreset is the rare setter with a visible
 // side effect — a real preset MOVES the six band values, so the curves below are read, not
 // guessed. 0..8 are real; 9 and up leave the curve flat, i.e. the enum ends at 8:
 //
@@ -35,7 +35,7 @@ enum class Eq6Band : int { /* TBD 0..5 */ };
 //     1  2, 0,-3, 3, 3, 0     4  6, 0, 3, 0,-3, 6     7 10, 0, 0, 0, 6, 9
 //     2  0, 3, 3, 0, 0,-3     5  3, 0, 0, 6, 0, 0     8  0, 1, 2,-1,-2, 0
 //
-// CONFIRMED 2026-08-17 (`cinder-probe --eq6custom`): the enum runs 0..10, not 0..8. Presets 9 and
+// CONFIRMED 2026-08-17 (`the probe --eq6custom`): the enum runs 0..10, not 0..8. Presets 9 and
 // 10 read flat only because nothing has ever written them — they are the two **UserCustom** slots,
 // and band writes STICK under those two and are rejected under every other, which the service says
 // out loud: `EffectCtrlDmp.cc:534 !!! cannot set value except for UserCustom preset`.
@@ -47,7 +47,7 @@ enum class Eq6BandPreset : int { /* 0..8 fixed curves above; 9 and 10 are UserCu
 // Values still unrecovered — but UNLIKE most of these, both of the mode enums below have an
 // exported GETTER (EffectCtrlDmp::GetVptMode / ::GetDcPhaseFilterType), so they can be settled by
 // experiment rather than by decompiling: write a candidate, read it back, and see which values the
-// service keeps. `cinder-probe --vpt` does exactly that. Declared as an empty `enum class : int` so
+// service keeps. `the probe --vpt` does exactly that. Declared as an empty `enum class : int` so
 // a raw int can be static_cast in without inventing enumerator names we have not confirmed.
 // Which tone system is actually IN THE PATH. Sony's manual is explicit that the Equalizer and the
 // Tone Control are alternatives whose settings are saved separately — so this is a selector, not a
@@ -59,11 +59,11 @@ enum class Eq6BandPreset : int { /* 0..8 fixed curves above; 9 and 10 are UserCu
 // from "in the path". Switching all three tone systems on, selecting each candidate in turn and
 // reading which one reported isproc 1 gives:
 //
-//     0 -> none of them          2 -> Eq10band   (Cinder's own EQ screen)
+//     0 -> none of them          2 -> Eq10band   (the player app's own EQ screen)
 //     1 -> Eq6band               3 -> EqTone     (Tone Control)
 //
-// The device was sitting on 1, so the 10-band Cinder has been writing since June was stored and
-// NEVER IN THE PATH. `cinder-probe --inpath <t>` reproduces the measurement.
+// The device was sitting on 1, so the 10-band the player app has been writing since June was stored and
+// NEVER IN THE PATH. `the probe --inpath <t>` reproduces the measurement.
 enum class EqType : int { None = 0, Eq6Band = 1, Eq10Band = 2, ToneControl = 3 };
 
 enum class VptMode : int { /* values TBD — probe with --vpt */ };
@@ -154,7 +154,7 @@ public:
     void SetVinylizerType(unsigned int type);
     void SetClearAudioPlus(bool on);   // overrides EQ+DSP (one-touch tuning)
 
-    // Source Direct — bypasses the whole chain for the shortest path. NOT the same as Cinder's
+    // Source Direct — bypasses the whole chain for the shortest path. NOT the same as the player app's
     // A/B bypass, which uses DisableSoundEffects: this is Sony's own user-facing control, and it
     // silently overrides everything below it (cf. ClearAudioPlus).
     void SetSourceDirect(bool on);
@@ -177,7 +177,7 @@ public:
     DseeHxCustomMode GetDseeHxCustomMode();
     Eq6BandPreset GetEq6BandPreset();
 
-    // Sony's own "two saved setups" — the natural backing store for Cinder's A/B, if we ever want
+    // Sony's own "two saved setups" — the natural backing store for the player app's A/B, if we ever want
     // the setups to survive being edited from the stock UI too.
     void SaveUserPreset(UserPresetNo no);
     void LoadUserPreset(UserPresetNo no);

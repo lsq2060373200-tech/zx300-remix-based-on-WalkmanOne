@@ -109,7 +109,7 @@ shows, file names, covers.
 ## How it works
 
 Sony builds one player app for several models and switches features per model. On the
-NW-ZX300, Language Study is switched off in three places; the NW-A50 firmware, where the
+NW-ZX300, Language Study is switched off in three places; the other Walkman firmware, where the
 feature is on, shows what each should be. Five small edits (6 bytes in two programs, one
 line in four settings files, and the English label) turn it on.
 [docs/how-it-works.md](docs/how-it-works.md) has every edit, how it was found, and the
