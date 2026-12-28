@@ -9,6 +9,8 @@
 > 当前 B 路线不使用 AstraPod；本页保留的是源码首装/上游旧 core 参考，现有首装 core 仍可能包含旧 AstraPod 载荷，但当前参考配置不启动它们。
 
 > **2026-12-23 core 补档**：上游 `v0.4.0` Release 的 core 附件已不可用。需要 `zx300-remix-core-0.4.0.zip` 时，可直接使用 [补档下载](https://github.com/lsq2060373200-tech/zx300-remix-based-on-WalkmanOne/releases/download/v0.4.0-core.20261223/zx300-remix-core-0.4.0.zip)，SHA-256 为 `8fd661ba0c993cb82e84fa01964ec97f75a262eacf4b8fc8c0aa41df5071fb05`，详情见 [核心包补档](CORE_PACKAGE_0.4.0.md)。下载后的校验、`prepare` 参数和旧 EXE 限制见该页。若要在本机从当前 HEAD 重新打包，仍按下面的第 1 节执行。
+>
+> **Walkman One 已开 root ADB 能跳过 Wampy 吗？** 目前不能直接跳过；当前安装器仍要求 Wampy 及其启动服务。无 Wampy 首装的 boot 改造、事务和回滚设计见 [无 Wampy 首装设计](NO_WAMPY_WALKMAN_ONE.md)，尚未实现，不要据此直接操作。
 
 > **本 fork 的 qeglfs/probe 与 Wampy 最终清理**：首次安装事务会把 Wampy `libqeglfs.so` 换成库存 `libqeglfs.so_vendor`，安装 `libremix_qml_probe.so`，入口脚本改用 probe 的 trigger/result 协议。Wampy 仍用于首装阶段开启 root ADB；`first_install.py verify` 通过后可执行 `finalize`，切换为 Remix 自己的 init 服务、移除 Wampy payload，并恢复 Sony `*_vendor` 文件。ADB 由标准 adbd/USB 配置保留。该完整首装链仍须真机验收。
 
