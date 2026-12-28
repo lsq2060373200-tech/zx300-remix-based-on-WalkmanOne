@@ -65,12 +65,12 @@ Sony 的 libMali_linux.so、音频服务、平台插件和设备接口从用户�
 ```sh
 python3 -B scripts/package_first_install.py \
   --build-workspace . --native "$NATIVE_DIR" \
-  --bridge "$BRIDGE" --wifi-dir "$WIFI_DIR" --wifi-license "$WIFI_LICENSE" \
+  --bridge "$BRIDGE" --wifi-dir "$WIFI_DIR" \
   --version "0.4.0+current.$(date -u +%Y%m%d)" \
   --out ../remix-build/core.zip
 ```
 
-`--wifi-dir` 需要含 Cinder 的四个内核模块和 `wpa_supplicant`、`wpa_cli`、`iw`、`dhcp.sh`；包内会带入许可文件。Cinder 受 PolyForm Noncommercial 许可约束，生成的含 Cinder 包只作本地/授权非商业材料，不提交或发布二进制。无 Wampy 首装使用 `installer/first_install.py prepare --base walkman-one --bootstrap walkman-one-adb --core ...`，不会下载 Wampy 安装器材料。
+`--wifi-dir` 需要含 Cinder 的四个内核模块和 `wpa_supplicant`、`wpa_cli`、`iw`、`dhcp.sh`；包内会从仓库 `LICENSES/` 带入 Cinder 许可证、Wi-Fi 第三方通知、第三方许可证文本和源码提供说明。Cinder 受 PolyForm Noncommercial 1.0.0 约束，发布包只能免费、非商业分发并携带这些声明；不得销售或作商业使用。详见 [Cinder 再分发与许可声明](CINDER_LICENSE.md)。无 Wampy 首装使用 `installer/first_install.py prepare --base walkman-one --bootstrap walkman-one-adb --core ...`，不会下载 Wampy 安装器材料。
 
 本地源码安装记录 `source_commit` 和构建产物的 SHA-256。无需编辑仓库里的分发元数据或历史包摘要。
 

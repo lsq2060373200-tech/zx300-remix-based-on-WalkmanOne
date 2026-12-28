@@ -1,0 +1,50 @@
+Cinder Wi-Fi source offer
+=========================
+
+This package includes Cinder Wi-Fi binaries under the following licenses:
+
+* Cinder and its Wi-Fi integration: PolyForm Noncommercial License 1.0.0.
+  The required notice and license text are in Cinder-LICENSE.txt.
+* Cinder's Wi-Fi directory, kernel-module integration and device scripts:
+  GPL-2.0. The license text is in Cinder-WiFi-GPL-2.0.txt; the component
+  notice is in Cinder-WiFi-NOTICE.txt.
+* compat.ko, cfg80211.ko, mtk_wmt_wifi_soc.ko and wlan_mt.ko are built from
+  Linux backports 3.17.1 and MediaTek's mt_soc drivers in Sony's GPL kernel
+  source release for the NW-A50 series.
+* wpa_supplicant and wpa_cli are from wpa_supplicant 2.12 (BSD-3-Clause);
+  iw is from iw 5.19 (ISC); libnl is LGPL-2.1. The third-party notices and
+  license texts distributed with Cinder are included as Cinder-WiFi-*.txt,
+  including Cinder-WiFi-wpa_supplicant.txt, Cinder-WiFi-iw.txt,
+  Cinder-WiFi-LGPL-2.1.txt and Cinder-WiFi-GPL-2.0.txt.
+
+Corresponding source and build information
+------------------------------------------
+
+Cinder source for v0.4.6-rc3:
+  https://github.com/superwilso/Cinder/tree/v0.4.6-rc3
+  (commit a11a554)
+
+Cinder's Wi-Fi build scripts document the exact upstream versions, SHA-256
+values and patches used for these binaries:
+  https://github.com/superwilso/Cinder/tree/v0.4.6-rc3/wifi
+  wifi/README.md, wifi/build.sh, wifi/build-userland.sh
+
+The Wi-Fi kernel modules are built from Sony's GPL kernel source tree for the
+NW-A50 series, as documented in Cinder's wifi/README.md, together with the
+patches in Cinder's wifi directory. The upstream wpa_supplicant, iw, libnl
+and libnl-tiny sources are identified by version and pin in the same build
+scripts.
+
+For GPL/LGPL source access, the distributor offers the complete corresponding
+source for the GPL/LGPL components in this package for at least three years
+from the release date, at no charge beyond the cost of distribution. Requests
+can be made through the repository's issue tracker:
+  https://github.com/lsq2060373200-tech/zx300-remix-based-on-WalkmanOne/issues
+If a component's corresponding source is already available at the Cinder or
+Sony URLs above, that location may be used instead of a separate copy.
+
+This package is distributed for noncommercial purposes only. Cinder is not
+affiliated with or endorsed by Sony, and "Walkman" and "SensMe" are Sony
+trademarks. THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OR CONDITION;
+THE DISTRIBUTOR IS NOT LIABLE FOR DAMAGES ARISING OUT OF THESE TERMS OR THE
+USE OR NATURE OF THE SOFTWARE.

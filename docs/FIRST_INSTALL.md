@@ -14,7 +14,7 @@
 
 > **本 fork 的 qeglfs/probe 与 Wampy 最终清理**：首次安装事务会把 Wampy `libqeglfs.so` 换成库存 `libqeglfs.so_vendor`，安装 `libremix_qml_probe.so`，入口脚本改用 probe 的 trigger/result 协议。Wampy 仍用于首装阶段开启 root ADB；`first_install.py verify` 通过后可执行 `finalize`，切换为 Remix 自己的 init 服务、移除 Wampy payload，并恢复 Sony `*_vendor` 文件。ADB 由标准 adbd/USB 配置保留。该完整首装链仍须真机验收。
 
-> **当前参考配置还需 bridge 与 WiFi（基础层之后）**：本页的 `first_install` + `finalize` 生成 Remix init、库存 qeglfs 和 probe 基础层；`scripts/build_first_install_native.sh` 现在会构建无回退的 bridge 协议 helper 并纳入 core，但 bridge 库、`hgrm-bridge-launch.sh`、`appcfg` 的 bridge command、WiFi 控制/启动脚本以及 Cinder WiFi 模块尚未纳入该核心包。基础层完成后，按 [当前配置安装资料](CURRENT_INSTALL.md) 和 [AI 更新指南](../Agent_Install_Gudie.md) 补齐。参考机当前 B 路线是分段验证的 overlay，不要把本页当作已验证的一键当前配置首装。
+> **当前参考配置还需 bridge 与 WiFi（基础层之后）**：本页的 `first_install` + `finalize` 生成 Remix init、库存 qeglfs 和 probe 基础层；`scripts/build_first_install_native.sh` 现在会构建无回退的 bridge 协议 helper 并纳入 core。旧 `0.4.0` core 不包含 bridge 库、`hgrm-bridge-launch.sh`、`appcfg` 的 bridge command、WiFi 控制/启动脚本以及 Cinder WiFi 模块；当前版 core 由 `scripts/package_first_install.py` 显式带入这些组件。基础层完成后，按 [当前配置安装资料](CURRENT_INSTALL.md) 和 [AI 更新指南](../Agent_Install_Gudie.md) 补齐。参考机当前 B 路线是分段验证的 overlay，不要把本页当作已验证的一键当前配置首装。
 
 ## 先判断是否适用
 
@@ -28,12 +28,12 @@
 
 首装构建前导出 `SONY_SYSROOT` 和 `SONY_LIBS`（目标 C++ 运行时库）；`scripts/build_first_install_native.sh` 会用它们构建无回退的 bridge helper。
 
-以下为 Linux 构建示例。`BUILD_WORKSPACE` 指向本轮工作区，`NATIVE_DIR` 指向当前 native 目录；`--bridge`、`--wifi-dir`、`--wifi-license` 分别指向当前 `libzx300_player_bridge.so`、Cinder WiFi 文件和其许可/声明；WebDAV 二进制默认取 `tools/webdav`。使用全新的输出目录，并在运行前确认实际输入。若缺少依赖或无法重建完整载荷，先停止，保留原设备状态。
+以下为 Linux 构建示例。`BUILD_WORKSPACE` 指向本轮工作区，`NATIVE_DIR` 指向当前 native 目录；`--bridge`、`--wifi-dir` 分别指向当前 `libzx300_player_bridge.so` 和 Cinder WiFi 文件；Cinder 许可证/第三方通知/源码提供文件从仓库 `LICENSES/` 带入；WebDAV 二进制默认取 `tools/webdav`。使用全新的输出目录，并在运行前确认实际输入。若缺少依赖或无法重建完整载荷，先停止，保留原设备状态。
 
 ```sh
 python3 -B scripts/package_first_install.py \
   --build-workspace "$BUILD_WORKSPACE" --native "$NATIVE_DIR" \
-  --bridge "$BRIDGE" --wifi-dir "$WIFI_DIR" --wifi-license "$WIFI_LICENSE" \
+  --bridge "$BRIDGE" --wifi-dir "$WIFI_DIR" \
   --version "0.4.0+current.$(date -u +%Y%m%d)" \
   --out ../remix-build/core.zip
 python3 -B installer/first_install.py prepare --base walkman-one \

@@ -1,0 +1,12 @@
+Cinder version: v0.4.6-rc3
+Cinder commit: a11a554
+Upstream: https://github.com/superwilso/Cinder
+License: PolyForm Noncommercial License 1.0.0 (see Cinder-LICENSE.txt)
+Required Notice: Copyright (c) 2026 superwilso (https://github.com/superwilso/Cinder)
+
+The Wi-Fi files in this package were taken from the matching Cinder release:
+compat.ko, cfg80211.ko, mtk_wmt_wifi_soc.ko, wlan_mt.ko, wpa_supplicant,
+wpa_cli, iw, and dhcp.sh.
+
+Cinder releases up to v0.3.18 were MIT. This package uses v0.4.6-rc3 and the
+PolyForm Noncommercial License 1.0.0 for Cinder-derived material.

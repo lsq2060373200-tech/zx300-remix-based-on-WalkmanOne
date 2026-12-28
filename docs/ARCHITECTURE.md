@@ -31,7 +31,7 @@ AstraPod 仅保留源码和旧构建参考，不在当前参考配置的启动�
 
 ## 网络与账户
 
-- WiFi 界面通过 `/system/vendor/rockbox-zx300/network/wifictl.sh` 和 `/data/wifi-zx300/start-wifi.sh` 工作；WiFi 内核模块/用户态由用户自己的 Cinder NW-A50 组件提供，不在本仓库分发。`/data/wifi-zx300/wpa.conf` 保存用户自己的网络配置，不提交到仓库。
+- WiFi 界面通过 `/system/vendor/rockbox-zx300/network/wifictl.sh` 和 `/data/wifi-zx300/start-wifi.sh` 工作；WiFi 内核模块/用户态由 Cinder NW-A50 组件提供。Cinder 二进制不提交本仓库，GitHub release 按 [Cinder 再分发与许可声明](CINDER_LICENSE.md) 携带许可证和第三方通知后分发。`/data/wifi-zx300/wpa.conf` 保存用户自己的网络配置，不提交到仓库。
 - 蓝牙 PAN 代码仍保留在源码中；当前参考配置使用 WiFi。
 - 账号登录、验证和 Cookie 由使用者自己完成，仓库不提供共享账号。
 
@@ -39,5 +39,5 @@ AstraPod 仅保留源码和旧构建参考，不在当前参考配置的启动�
 
 - 已验证的是 NW-ZX300A / Walkman One 01.10 上当前 B 路线参考机，以及已有匹配基线上的 overlay 更新。
 - 源码首装 + `finalize` 的基础层已实现，但完整首装到 bridge/WiFi 的单事务链尚未通过硬件闭环验证。
-- WiFi 模块/用户态来自 Cinder NW-A50 组件；当前核心首装包不自动安装它们。详见 [当前配置安装资料](CURRENT_INSTALL.md)。
+- WiFi 模块/用户态来自 Cinder NW-A50 组件；当前版 core 可由打包器带入，旧 `0.4.0` core 不自动安装它们。详见 [当前配置安装资料](CURRENT_INSTALL.md) 和 [Cinder 再分发与许可声明](CINDER_LICENSE.md)。
 - 没有全局稳定 60 FPS 或所有耳机/蓝牙/功率组合的结论；具体限制见 [PLAYBACK_RUNTIME](PLAYBACK_RUNTIME.md) 和项目各功能文档。
