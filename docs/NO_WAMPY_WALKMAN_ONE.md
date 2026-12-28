@@ -1,6 +1,6 @@
 # 无 Wampy 首装设计：Walkman One + root ADB
 
-> **状态：设计提案，尚未实现。** 当前 `first_install.py` 仍要求 Wampy v1.14.1；已有当前 Remix 基线的 B 路线 overlay 更新不需要 Wampy。不要按本文直接刷机或删除 Wampy 文件。
+> **状态：部分实现，尚未真机验证。** `tools/remix_boot_image.py --direct` 已能对合成 Walkman One 风格 boot 做 Wampy-free boot 构建并有主机测试；安装事务、备份和实机验证尚未完成。当前 `first_install.py` 仍要求 Wampy v1.14.1；已有当前 Remix 基线的 B 路线 overlay 更新不需要 Wampy。不要按本文直接刷机或删除 Wampy 文件。
 
 ## 1. 目标与边界
 
@@ -80,7 +80,7 @@ Wampy 路径保持原样；新模式必须显式选择，不得自动回退到 W
 
 ### 3.2 生成 Remix 直接启动镜像
 
-新增 `remix_boot_image.py --direct` 或在同目录新增 `remix_direct_boot.py`，输入是目标机自己的 Walkman One boot 镜像，不是 Wampy boot。
+已实现 `tools/remix_boot_image.py --direct`，输入是目标机自己的 Walkman One boot 镜像，不是 Wampy boot。当前只做了合成镜像的主机测试，尚未用真机 dump 验证。
 
 目标结果：
 
@@ -132,7 +132,7 @@ Wampy 路径保持原样；新模式必须显式选择，不得自动回退到 W
 
 设计落地需要动到：
 
-- `tools/remix_boot_image.py`：增加直接启动镜像构建/通用 cpio writer；
+- `tools/remix_boot_image.py`：**已实现**直接启动镜像构建/通用 cpio writer（`--direct`）；
 - `installer/first_install/layout.py`：Wampy 从必选变成按 bootstrap 模式检查；
 - `installer/first_install/transaction.py`：Wampy-free 的备份、文件列表、安装和回滚分支；
 - `installer/first_install/finalize.py`：独立 boot-only finalize，或合并到安装事务；
@@ -160,4 +160,4 @@ Wampy 路径保持原样；新模式必须显式选择，不得自动回退到 W
 
 ## 6. 结论
 
-**理论可行，但当前不是可用功能。** 关键工作不是“把 Wampy 检查删掉”，而是新增一条可信的 **Walkman One boot 直接 Remix 启动镜像** 生成链，并把事务、回滚和恢复从 Wampy boot 解耦。未完成这些之前，已有 root ADB 的 Walkman One 只能继续用于当前 B 路线 overlay，不能直接刷当前源码首装包。
+**理论可行，但当前不是可用功能。** boot 镜像构建器已经完成主机侧实现并通过合成镜像测试；关键剩余工作是把安装事务、备份、回滚和恢复从 Wampy boot 解耦，并在第二台真机验收。未完成这些之前，已有 root ADB 的 Walkman One 只能继续用于当前 B 路线 overlay，不能直接刷当前源码首装包。

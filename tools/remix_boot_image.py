@@ -1,18 +1,19 @@
 #!/usr/bin/env python3
-"""Make a ZX300 boot image stop starting Wampy and start Remix instead.
+"""Make a ZX300 boot image start Remix without Wampy.
 
-The installer's first stage still uses the Wampy bootstrap to enable root ADB.
-Once that has happened, this tool turns the device's current Wampy boot image
-into a Remix-only one without shipping or replacing the Sony kernel:
+Two paths are supported:
 
-* init.rc: ``import init.wampy.rc`` -> ``import init.remix.rc``
-* init.wampy.rc: renamed/replaced by the short ``init.remix.rc`` service file
-* init.hagoromo.rc: the two Wampy-only LD_PRELOAD lines are blanked
-* ramdisk gzip and the legacy Android boot header are rebuilt
+* Wampy path (default): rewrite an existing Wampy boot image.  ``init.rc`` is
+  changed from ``import init.wampy.rc`` to ``import init.remix.rc``, the old
+  ``init.wampy.rc`` file is renamed/replaced with the Remix service file, and
+  Wampy-only LD_PRELOAD lines are blanked.  The cpio file list, modes and sizes
+  do not change.
+* Direct path (``--direct``): add ``init.remix.rc`` and its import to a
+  Walkman One boot image that has no Wampy.  This needs a full newc cpio rebuild
+  because the new file is not already present.
 
-The cpio file list, modes and sizes do not change: the old Wampy init file is
-large enough to hold the Remix service file, so this works without a cpio
-writer or model-specific firmware assets.  The kernel is copied byte for byte.
+Both paths preserve the Sony kernel byte for byte and rebuild the legacy
+Android/MTK boot header and ramdisk.
 """
 import argparse
 import gzip
@@ -116,6 +117,85 @@ def iter_cpio(cpio):
             return
 
 
+def parse_cpio(cpio):
+    """Parse a complete newc cpio so it can be rebuilt with preserved metadata."""
+    entries = []
+    pos = 0
+    while True:
+        magic = cpio[pos:pos + 6]
+        if magic not in (b"070701", b"070702"):
+            raise ValueError("invalid cpio entry at offset %d" % pos)
+        header = cpio[pos:pos + 110]
+        if len(header) != 110:
+            raise ValueError("truncated cpio header")
+        try:
+            fields = []
+            for i in range(13):
+                field = header[6 + i * 8:6 + (i + 1) * 8]
+                fields.append(0 if field == b"\0" * 8 else int(field, 16))
+        except ValueError as exc:
+            raise ValueError("invalid cpio numeric header") from exc
+        namesize = fields[11]
+        filesize = fields[6]
+        if namesize < 1:
+            raise ValueError("empty cpio name")
+        name_start = pos + 110
+        name_end = name_start + namesize
+        if name_end > len(cpio) or cpio[name_end - 1] != 0:
+            raise ValueError("unterminated cpio name")
+        name = bytes(cpio[name_start:name_end - 1])
+        data_start = align(name_end, 4)
+        data_end = data_start + filesize
+        if data_end > len(cpio):
+            raise ValueError("truncated cpio file")
+        entries.append({
+            "magic": bytes(magic),
+            "fields": fields,
+            "name": name,
+            "data": bytes(cpio[data_start:data_end]),
+        })
+        pos = align(data_end, 4)
+        if name == b"TRAILER!!!":
+            return entries
+
+
+def build_cpio(entries):
+    """Build a 070701 newc archive, recalculating sizes and namesizes."""
+    out = bytearray()
+    for entry in entries:
+        magic = entry["magic"]
+        if magic != b"070701":
+            raise ValueError("direct boot rebuild only supports 070701 cpio")
+        fields = list(entry["fields"])
+        if len(fields) != 13:
+            raise ValueError("cpio entry must carry 13 numeric fields")
+        data = bytes(entry["data"])
+        name = bytes(entry["name"])
+        fields[6] = len(data)
+        fields[11] = len(name) + 1
+        if any(value < 0 or value > 0xFFFFFFFF for value in fields):
+            raise ValueError("cpio field out of range")
+        try:
+            header = magic + b"".join(f"{value:08X}".encode() for value in fields)
+        except ValueError as exc:
+            raise ValueError("cpio field out of range") from exc
+        out += header
+        out += name + b"\0"
+        out += b"\0" * (-len(out) % 4)
+        out += data
+        out += b"\0" * (-len(out) % 4)
+    return bytes(out)
+
+
+def _new_cpio_entry(name, data, ino, mode=0o100644):
+    return {
+        "magic": b"070701",
+        "fields": [ino, mode, 0, 0, 1, 0, len(data), 0, 0, 0, 0, len(name) + 1, 0],
+        "name": name,
+        "data": data,
+    }
+
+
 def _blank_wampy_preloads(data):
     result = bytearray()
     for line in data.splitlines(keepends=True):
@@ -181,6 +261,75 @@ def patch_initrd(cpio, init_remix):
     return bytes(out), changed
 
 
+def _direct_import(content):
+    if b"init.wampy.rc" in content:
+        raise ValueError("init.rc references Wampy; this is not a Wampy-free boot")
+    marker = b"import init.remix.rc"
+    if marker in content:
+        if content.count(marker) != 1:
+            raise ValueError("ambiguous Remix import in init.rc")
+        return content, False
+    if not content.endswith(b"\n"):
+        content += b"\n"
+    return content + b"import init.remix.rc\n", True
+
+
+def patch_direct_boot_image(data, init_remix):
+    """Add Remix init to a Walkman One boot image that has no Wampy.
+
+    This rewrites the cpio archive instead of replacing an existing Wampy file.
+    The input is rejected if Wampy boot files, Wampy imports or Wampy preload
+    libraries are present; such a device must use the existing finalize path.
+    """
+    init_remix = bytes(init_remix)
+    if not init_remix.endswith(b"\n"):
+        init_remix += b"\n"
+    parsed = parse_boot(data)
+    entries = parse_cpio(parsed["cpio"])
+    by_name = {entry["name"]: entry for entry in entries}
+    if WAMPY_INITRC in by_name:
+        raise ValueError("initrd contains init.wampy.rc; use the Wampy path")
+    if sum(entry["name"] == b"init.rc" for entry in entries) != 1:
+        raise ValueError("initrd must contain exactly one init.rc")
+    if sum(entry["name"] == REMIX_INITRC for entry in entries) > 1:
+        raise ValueError("initrd contains duplicate init.remix.rc files")
+    initrc = by_name.get(b"init.rc")
+    if initrc is None:
+        raise ValueError("initrd has no init.rc")
+    if b"init.hagoromo.rc" in by_name:
+        hagoromo = by_name[b"init.hagoromo.rc"]
+        if (b"libdmp_feature.so" in hagoromo["data"] or
+                b"libsound_service_fw.so" in hagoromo["data"]):
+            raise ValueError("init.hagoromo.rc still loads Wampy libraries")
+    content = initrc["data"]
+    if b"init.wampy.rc" in content:
+        raise ValueError("init.rc references Wampy; this is not a Wampy-free boot")
+    changed = False
+    content, import_changed = _direct_import(content)
+    if import_changed:
+        initrc["data"] = content
+        changed = True
+    existing = by_name.get(REMIX_INITRC)
+    if existing is None:
+        trailer = next((i for i, entry in enumerate(entries)
+                        if entry["name"] == b"TRAILER!!!"), None)
+        if trailer is None:
+            raise ValueError("initrd has no cpio trailer")
+        ino = max((entry["fields"][0] for entry in entries
+                   if entry["name"] != b"TRAILER!!!"), default=0) + 1
+        entries.insert(trailer, _new_cpio_entry(REMIX_INITRC, init_remix, ino))
+        changed = True
+    elif existing["data"] != init_remix:
+        existing["data"] = init_remix
+        changed = True
+    if not changed:
+        check_remix(parsed)
+        return data
+    out = build_boot_image(data, build_cpio(entries))
+    check_remix(parse_boot(out))
+    return out
+
+
 def build_boot_image(original, cpio):
     parsed = parse_boot(original)
     gz = gzip.compress(cpio, compresslevel=9, mtime=0)
@@ -238,17 +387,26 @@ def patch_boot_image(data, init_remix):
 def main(argv=None):
     root = Path(__file__).resolve().parents[1]
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("boot", type=Path, help="current Wampy boot image")
+    parser.add_argument("boot", type=Path, help="current Walkman One or Wampy boot image")
     parser.add_argument("output", type=Path, help="new Remix-only boot image")
     parser.add_argument("--init-remix", type=Path,
                         default=root / "resources/boot/init.remix.rc")
+    parser.add_argument("--direct", action="store_true",
+                        help="add Remix init to a Wampy-free Walkman One boot image")
+    parser.add_argument("--max-bytes", type=int,
+                        help="refuse to write an image larger than this boot partition limit")
     args = parser.parse_args(argv)
     original = args.boot.read_bytes()
     init_remix = args.init_remix.read_bytes()
-    patched = patch_boot_image(original, init_remix)
+    patched = (patch_direct_boot_image(original, init_remix) if args.direct
+               else patch_boot_image(original, init_remix))
+    if args.max_bytes is not None and len(patched) > args.max_bytes:
+        raise SystemExit("output boot image exceeds --max-bytes (%d > %d)" %
+                         (len(patched), args.max_bytes))
     args.output.write_bytes(patched)
     parsed = parse_boot(patched)
     print(json.dumps({
+        "mode": "direct" if args.direct else "wampy",
         "input_sha256": hashlib.sha256(original).hexdigest(),
         "output_sha256": hashlib.sha256(patched).hexdigest(),
         "output_bytes": len(patched),

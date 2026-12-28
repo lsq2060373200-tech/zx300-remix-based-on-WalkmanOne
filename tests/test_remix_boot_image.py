@@ -61,6 +61,13 @@ class PatchTests(unittest.TestCase):
             (b"keep", b"payload"),
         ]
 
+    def _direct_files(self):
+        return [
+            (b"init.rc", b"on init\n\nservice adbd /sbin/adbd\n\non boot\n    start adbd\n"),
+            (b"init.hagoromo.rc", b"on init\n    keep this line\n"),
+            (b"keep", b"payload"),
+        ]
+
     def test_renames_init_and_removes_wampy(self):
         init_remix = b"on boot\n  start remix\nservice remix /system/xbin/busybox sh /x\n"
         original = boot(self._files())
@@ -83,6 +90,38 @@ class PatchTests(unittest.TestCase):
     def test_remix_init_must_fit_original_entry(self):
         with self.assertRaises(ValueError):
             rb.patch_boot_image(boot(self._files()), b"x" * 1000)
+
+    def test_direct_adds_remix_without_wampy(self):
+        init_remix = b"on boot\n  start remix\nservice remix /system/xbin/busybox sh /x\n"
+        original = boot(self._direct_files())
+        patched = rb.patch_direct_boot_image(original, init_remix)
+        parsed, files = files_of(patched)
+        self.assertNotIn(b"init.wampy.rc", files)
+        self.assertIn(b"init.remix.rc", files)
+        self.assertTrue(files[b"init.remix.rc"].startswith(init_remix))
+        self.assertIn(b"import init.remix.rc", files[b"init.rc"])
+        self.assertNotIn(b"init.wampy.rc", files[b"init.rc"])
+        self.assertEqual(files[b"keep"], b"payload")
+        self.assertEqual(parsed["kernel"], b"KERN")
+        self.assertGreater(parsed["ramdisk_size"], rb.parse_boot(original)["ramdisk_size"])
+        self.assertEqual(rb.patch_direct_boot_image(patched, init_remix), patched)
+
+    def test_direct_rejects_wampy_boot(self):
+        with self.assertRaises(ValueError):
+            rb.patch_direct_boot_image(boot(self._files()), b"on boot\n")
+
+    def test_direct_rejects_wampy_preloads(self):
+        files = self._direct_files()
+        files[1] = (b"init.hagoromo.rc",
+                    b"on init\n setenv LD_PRELOAD /system/vendor/unknown321/lib/libdmp_feature.so\n")
+        with self.assertRaises(ValueError):
+            rb.patch_direct_boot_image(boot(files), b"on boot\n")
+
+    def test_cpio_roundtrip_preserves_fields(self):
+        entries = rb.parse_cpio(cpio(self._direct_files()))
+        rebuilt = rb.parse_cpio(rb.build_cpio(entries))
+        self.assertEqual([(e["name"], e["fields"], e["data"]) for e in entries],
+                         [(e["name"], e["fields"], e["data"]) for e in rebuilt])
 
 
 if __name__ == "__main__":
