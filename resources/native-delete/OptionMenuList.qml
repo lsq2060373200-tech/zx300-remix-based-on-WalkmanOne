@@ -197,4 +197,16 @@ Item {
             }
         }
     }
+
+    BorderImage {
+        z: 3
+        visible: base.model && base.model.count > 0 &&
+                 base.model.get(base.model.count - 1).index === -7777
+        anchors { left: parent.left; right: parent.right; bottom: parent.bottom; }
+        height: 10
+        source: p.option_background_parts
+        border { left: p.image_border; right: p.image_border; bottom: p.image_border; top: 0 }
+        horizontalTileMode: BorderImage.Stretch
+        verticalTileMode: BorderImage.Stretch
+    }
 }
