@@ -21,7 +21,7 @@ fn budget(level: u32) -> Budget {
     }
 }
 
-// Match the C-only analyzer's pressure thresholds exactly: stop at 22 MiB
+// Match the cover pressure thresholds exactly: stop at 22 MiB
 // (32 MiB when already stopped), reduce at 36 MiB (46 MiB when already
 // reduced). RSS is intentionally not an earlier trigger; QML keeps the
 // online player at 360px at level 0 and 240px at level 1, as it did for the

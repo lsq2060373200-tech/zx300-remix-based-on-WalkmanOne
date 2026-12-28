@@ -85,9 +85,6 @@ class PlaybackRuntime(unittest.TestCase):
     def test_pcm4_mode_lease(self):
         self.run_native("pcm4_mode_lease")
 
-    def test_analyzer_transport(self):
-        self.run_native("analyzer_service", cjson=True)
-
     def test_output(self):
         self.run_native("output_policy")
 

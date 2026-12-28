@@ -185,7 +185,7 @@ per HTTP connection.
 The player has two artwork paths. Normal queues use the large `fullArt` image;
 catalog-backed queues (local downloads, daily, playlists, favorite albums) and
 lossless streams set `boundedArtwork` and use `CloudCatalogCover`. The latter
-is deliberately gated by the bridge's `analysis-health` response: its source
+is deliberately gated by the bridge's `art-health` response: its source
 was `pressure<2 ? targetArt : ""`, and `coverBudget()` returns null when
 `pressure==2`.
 

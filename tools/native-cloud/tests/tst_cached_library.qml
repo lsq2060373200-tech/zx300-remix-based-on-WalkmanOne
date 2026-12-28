@@ -17,7 +17,7 @@ Item {
   }
   function request(method,route,body,callback){
    if(method==="GET"&&route.indexOf("catalog/")===0)spec.reads.push({path:route,finish:callback});
-   if(method==="GET"&&route==="analysis-health"){
+   if(method==="GET"&&route==="art-health"){
     if(spec.holdHealth)spec.healthReads.push(callback);
     else callback(200,JSON.stringify(spec.health));
    }

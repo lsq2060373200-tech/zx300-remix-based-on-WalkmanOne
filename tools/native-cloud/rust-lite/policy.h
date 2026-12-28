@@ -13,7 +13,6 @@ uint32_t zx_rust_pressure(const unsigned char *data, size_t length, uint32_t pre
 uint32_t zx_thumbnail_delay_ms(const unsigned char *data, size_t length, uint32_t prior);
 struct zx_library_fields { const char *id, *name, *artist, *album, *level, *format; int32_t duration; uint32_t art; };
 size_t zx_library_row(const struct zx_library_fields *fields, unsigned char *dst, size_t cap);
-size_t zx_spectrum_array(char *out, size_t capacity, const int32_t *values, size_t count);
 int32_t zx_stream_parse(const unsigned char *data, size_t length, uint32_t *received, uint32_t *total);
 uint32_t zx_stream_poll_ms(uint32_t received, uint32_t total, uint32_t elapsed_ms, int32_t duration_ms);
 struct zx_pulse {
@@ -38,7 +37,6 @@ struct zx_cover_budget zx_cover_budget(int32_t available_kib, uint32_t rss_kib, 
  * Sizes are bytes, times are milliseconds. */
 uint32_t zx_rust_prefetch(uint32_t pressure, uint32_t total, uint32_t received,
                           int32_t status, uint32_t elapsed, int32_t duration, uint32_t busy);
-int32_t zx_rust_tempo(const float *ring, uint32_t count, uint32_t ticks);
 /* Separate buffers, each 1..1024 bytes. Decode needs the exact original
  * length. A zero result means no encoding fits or an invalid block. */
 size_t zx_catalog_lz4(const unsigned char *src, size_t len,

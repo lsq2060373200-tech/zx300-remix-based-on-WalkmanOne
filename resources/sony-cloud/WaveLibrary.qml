@@ -125,7 +125,7 @@ Item {
  function health(){
   if(!healthApi||checking||!visible)return;
   var generation=healthGeneration;
-  checking=true;host.request("GET","analysis-health",null,function(code,text){
+  checking=true;host.request("GET","art-health",null,function(code,text){
    if(!wave||generation!==wave.healthGeneration)return;
    wave.checking=false;
    if(code===200&&typeof text==="string"&&text.length<160){

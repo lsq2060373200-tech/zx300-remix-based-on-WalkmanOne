@@ -10,12 +10,10 @@ fn panic(_: &core::panic::PanicInfo<'_>) -> ! {
     unsafe { abort() }
 }
 
-mod tempo;
 mod catalog;
 mod artwork;
 mod cover_job;
 mod cover_budget;
-mod spectrum;
 mod pulse;
 mod lyrics;
 mod library;
@@ -96,7 +94,7 @@ fn pressure(m: &Mem, prev: u32) -> u32 {
     };
     // The ZX300A can sit below 48 MiB at idle. Reserve the higher tier for
     // periodic copies. Let one download or companion make progress
-    // above the analyzer's severe pressure band and the 8 MiB kernel reserve.
+    // above the severe pressure band and the 8 MiB kernel reserve.
     let backoff = if prev & BACKOFF != 0 {
         avail < 32 * MIB || free < 12 * MIB
     } else {

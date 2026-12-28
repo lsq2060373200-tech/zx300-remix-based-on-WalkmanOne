@@ -18,8 +18,6 @@ int main(void) {
     if(!zx_lyric_index(lrc,strlen(lrc),json,sizeof(json))||strcmp(json,"[18000,36009]"))return 7;
     uint32_t received=0,total=0;
     if(zx_stream_parse((const unsigned char *)"50 100 0\n",9,&received,&total)!=0||received!=50||total!=100)return 8;
-    const int32_t bins[]={-120,0,11};
-    if(!zx_spectrum_array(json,sizeof(json),bins,3)||strcmp(json,"[-120,0,11]"))return 9;
     struct zx_quality_key memo={0};
     if(zx_quality_reuse(&memo,1,1,1,"a",1)||!zx_quality_reuse(&memo,2,1,1,"a",1))return 10;
     unsigned char packed[sizeof(row)], restored[sizeof(row)-1];
@@ -27,9 +25,6 @@ int main(void) {
     if(!size||size+3>=sizeof(row)-1||
        zx_catalog_lz4(packed,size,restored,sizeof(restored),1)!=sizeof(restored)||
        memcmp(row,restored,sizeof(restored)))return 3;
-    float ring[800]={0};
-    for(int i=0;i<800;i+=50)ring[i]=1;
-    if(zx_rust_tempo(ring,800,934)!=120)return 2;
     const unsigned char high[] = "MemFree: 80000 kB\nMemAvailable: 90000 kB\nDirty: 0 kB\n";
     const unsigned char low[] = "MemFree: 4000 kB\nMemAvailable: 20000 kB\nDirty: 0 kB\n";
     if (zx_rust_pressure(high, sizeof(high)-1, ZX_PRESSURE_LOW | ZX_PRESSURE_UNKNOWN) != 0 ||

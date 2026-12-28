@@ -1,5 +1,6 @@
 /* SPDX-License-Identifier: MIT. Capability-authenticated local API. */
 #include "artwork_file.h"
+#include "art_health.h"
 static bool native_send_until(int fd,const void *data,size_t len,uint64_t deadline){
  const char*p=data;
  while(len&&now()<deadline){ssize_t n=send(fd,p,len,MSG_NOSIGNAL);if(n>0){p+=n;len-=n;}else if(n<0&&(errno==EAGAIN||errno==EINTR)){struct pollfd f={fd,POLLOUT,0};poll(&f,1,10);}else break;}return !len;
@@ -65,15 +66,8 @@ static void cloud_accept(int server,pid_t child){
   }else if(!strcmp(method,"GET")&&native.active&&!strcmp(route,"wave-card")){
    payload=wave_card();code=payload?200:503;
 #endif
-#ifdef ZX_ANALYZER
-  }else if(!strcmp(method,"GET")&&!strcmp(route,"analysis")&&native.active){
-   payload=az_report();code=payload?200:503;
-  }else if(!strcmp(method,"GET")&&!strcmp(route,"analysis-health")){
-   payload=az_health();code=payload?200:503;
-  }else if(!strcmp(method,"GET")&&native.active&&
-           (!strcmp(route,"analysis/0")||!strcmp(route,"analysis/1")||!strcmp(route,"analysis/2"))){
-   payload=az_view_report((enum az_view)(AZ_SPECTRUM+route[9]-'0'));code=payload?200:503;
-#endif
+  }else if(!strcmp(method,"GET")&&!strcmp(route,"art-health")){
+   payload=art_health();code=payload?200:503;
 #ifdef NETEASE_KEEP_SONGS
   }else if(!strcmp(method,"GET")&&native.active&&!strncmp(route,"cached-single-ids/",18)){
    native.heartbeat=now();payload=catalog_single_ids(route+18);code=payload?200:409;

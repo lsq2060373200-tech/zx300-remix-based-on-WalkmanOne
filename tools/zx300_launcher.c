@@ -121,15 +121,13 @@ static bool audio_idle(void)
     }
     return found;
 }
-#define ZX_ANALYZER
 #ifdef ZX300_RUST_LITE
 /* Reuse the existing UI identity check. Never enumerate /proc on an art request. */
 static pid_t sony_ui_pid;
 #define ZX_SONY_UI_PID sony_ui_pid
 #endif
-#include "native-cloud/analyzer_link.h"
+#include "native-cloud/art_health.h"
 #include "native-cloud/service.h"
-#include "native-cloud/analyzer_service.h"
 #define ZX_WAVE
 #include "native-cloud/wave_stats.h"
 #include "native-cloud/http.h"
@@ -382,7 +380,7 @@ int main(void)
         native_db_scan_reap();
         native_prefetch_tick();native_tick();
         net_wifi_policy_tick();
-        az_drain();wave_tick();
+        wave_tick();
         /* Do not allow /open to race an existing UI reload. */
         if(listener>=0)cloud_accept(listener,child||inject_child||fd<0);
         if(!native.active)keys.passing_power=false;
@@ -411,9 +409,9 @@ int main(void)
         }
         /* Local cover requests arrive in bursts. Wake on the next pending
          * request instead of charging 50 ms per image. Still accept only one
-         * per pass, so playback, input and the analyzer keep their turn. */
+         * per pass, so playback and input keep their turn. */
         struct pollfd wake[2]={{fd,POLLIN,0},{listener,POLLIN,0}};
-        if (poll(wake, (native.active || az_until>now())?2:1, 50) < 0 && errno != EINTR) {perror("keyboard poll");break;}
+        if (poll(wake, native.active?2:1, 50) < 0 && errno != EINTR) {perror("keyboard poll");break;}
         struct pollfd p=wake[0];
         if (p.revents & (POLLERR | POLLHUP | POLLNVAL)) {keyboard_lost(&fd,&keys);continue;}
         struct input_event e;

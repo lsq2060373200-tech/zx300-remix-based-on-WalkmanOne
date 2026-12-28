@@ -1882,7 +1882,7 @@ Rectangle {
   function checkHealth(){
    if(!targetArt||checking||!app.api)return;
    var token=generation;checking=true;
-   app.request("GET","analysis-health",null,function(code,text){
+   app.request("GET","art-health",null,function(code,text){
     if(token!==generation)return;
     checking=false;
     var budget=app.coverBudget(code,text);
@@ -2170,7 +2170,7 @@ Rectangle {
     var bank=healthBank;
     if(!bank||bank.checking||bank.failed)return;
     bank.checking=true;
-    app.request("GET","analysis-health",null,function(code,text){
+    app.request("GET","art-health",null,function(code,text){
      bank.checking=false;
      if(bank!==results.healthBank||bank.failed)return;
      // A local image transfer can outlast the 850 ms health deadline.

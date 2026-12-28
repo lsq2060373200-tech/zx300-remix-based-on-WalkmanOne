@@ -120,16 +120,6 @@ without editing the file. Seeking through a sparse network stream may then
 require more reads. Wired stereo uses one 512-frame buffer. Mono expansion
 and multichannel downmix reuse the same storage.
 
-## Tempo parity
-
-The analyzer copies the latest 800 onset values into chronological lag order
-once per snapshot. It reuses prefix energies across the 71 candidate lags.
-The scratch space is fixed (under 5 KiB for samples and energies), with no
-heap allocation, retained buffer, threads or calls from the audio callback.
-The C implementation remains the reference. `test_tempo.c` tests 600 inputs,
-including ring wrap, partial history, silence, noise and periodic impulses.
-CI checks the results on the host and ARM/QEMU. Timing is informational.
-
 ## Swap at startup
 
 The normal build never touches swap. A Sony 2.02 player reported scheduling

@@ -12,7 +12,7 @@ Item {
   function request(method,path,body,done){
    spec.paths.push(path);
    if(path==="wave-card")done(200,'{"seconds":3661,"artist":"A","song":"B","level":4,"days":5}');
-   else if(path==="analysis-health"){
+   else if(path==="art-health"){
     if(spec.holdHealth)spec.healthReads.push(done);
     else done(200,'{"pressure":0,"cpu":29}');
    }

@@ -84,9 +84,6 @@ static void decoder_control(enum playback_command op,unsigned value){
  * announcing PCM4, the parent may retry only after reaping that decoder. */
 static void decoder_detach(void){
     native.pcm4_open=false;
-#ifdef ZX_ANALYZER
-    az_detach();
-#endif
     if(native.player_in>=0)close(native.player_in);
     if(native.player_out>=0)close(native.player_out);
     native.player_in=native.player_out=-1;
@@ -136,18 +133,7 @@ static bool decoder_launch(void){
     char volume[12];snprintf(volume,sizeof(volume),"%d",native.volume);
     if(pipe2(in,O_CLOEXEC)<0||pipe2(out,O_CLOEXEC)<0||
        !decoder_nonblocking(out[0])||!decoder_nonblocking(in[1])||!native_prime_player(in[1]))goto fail;
-#ifdef ZX_ANALYZER
-    int tap[2];az_pair(tap);
-#endif
     pid_t pid=fork();
-#ifdef ZX_ANALYZER
-    if(!pid)az_pass(tap[1]);
-    else{
-        if(tap[1]>=0)close(tap[1]);
-        if(pid<0){if(tap[0]>=0)close(tap[0]);}
-        else{az_detach();az_fd=tap[0];}
-    }
-#endif
     if(pid<0)goto fail;
     if(!pid){
         /* The launcher's standard descriptors may have been closed at boot. */

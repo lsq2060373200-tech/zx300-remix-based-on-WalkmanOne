@@ -21,8 +21,8 @@ fields="""
 if 'property bool shellReady:' not in app:
     fields+='\n property bool shellReady:false'
 app=app.replace('Rectangle {','Rectangle {'+fields,1)
-# The analyzer page and native playback-screen entries are intentionally
-# absent; only the native page-transition bridge remains.
+# The native playback-screen entries are intentionally absent; only the
+# native page-transition bridge remains.
 cloud=r/'resources/sony-cloud'
 native_page=(cloud/'SonyNativePageBridge.qml').read_text(encoding='utf-8')
 wave=(cloud/'WaveLibrary.qml').read_text(encoding='utf-8')

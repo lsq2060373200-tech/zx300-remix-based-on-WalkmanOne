@@ -92,9 +92,6 @@ static bool catalog_compact(cJSON *song,const char *id,FILE *out){
 #ifndef _WIN32
 #include <sys/statvfs.h>
 #endif
-#ifdef ZX_ANALYZER
-static long az_available(FILE *);
-#endif
 struct catalog_run {char id[19];uint32_t next,end;};
 struct catalog_order {
     char block[CATALOG_RUN][19];
@@ -110,17 +107,7 @@ static bool catalog_space(uint32_t projected){
     if(statvfs(NROOT,&fs))return false;
     if(fs.f_blocks&&(uint64_t)fs.f_bavail*(fs.f_frsize?fs.f_frsize:fs.f_bsize)<1048576)return false;
 #endif
-#ifdef ZX_ANALYZER
-    if(projected>1048576){
-        FILE *mem=fopen("/proc/meminfo","r");
-        if(mem){
-            long kb=az_available(mem);fclose(mem);
-            if(kb>=0&&kb<8192)return false;
-        }
-    }
-#else
     (void)projected;
-#endif
     return true;
 }
 /* Job zero is the only publisher. Never truncate an existing inode, even
