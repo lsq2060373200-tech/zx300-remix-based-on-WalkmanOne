@@ -144,14 +144,15 @@ def rollback(d,backup_dir,apply):
  d.shell(B+' rm -rf '+stage)
  print('Remix removed; pre-Remix Wampy/Sony configuration restored. Reboot normally. Use the matching Wampy uninstaller separately to return further toward stock.')
 
-def prepare(base,core,out,cache):
+def prepare(base,core,out,cache,bootstrap='wampy'):
  out=Path(out);out.mkdir(parents=True,exist_ok=True)
  lock=json.loads((HERE/'first_install/bootstrap.lock.json').read_text())
  # Fetch the upstream installer and its matching uninstaller together.
  import shutil
- for role in ['install','uninstall','windows']:
-  spec=lock[base][role];p=download(spec['url'],spec['sha256'],cache)
-  shutil.copy2(p,out/spec['name'])
+ if bootstrap=='wampy':
+  for role in ['install','uninstall','windows']:
+   spec=lock[base][role];p=download(spec['url'],spec['sha256'],cache)
+   shutil.copy2(p,out/spec['name'])
  if offline.enabled():
   from setup_walkman_one import CORE
   if core:require(file_sha(core)==CORE['sha256'],'Core does not match this release')
@@ -165,12 +166,16 @@ def prepare(base,core,out,cache):
  (out/'SHA256SUMS').write_text(''.join(file_sha(p)+'  '+p.name+'\n' for p in sorted(out.iterdir()) if p.is_file() and p.name!='SHA256SUMS'))
  print('Prepared complete payload:',full)
  print('Selected base:',base,'; stock ZX300 does not require Walkman One.')
- print('Back up first; install Wampy v1.14.1 for this base, enable ADB and reboot, then run first_install.py install. See docs/FIRST_INSTALL.md. After verify, run finalize to remove Wampy.')
+ if bootstrap=='walkman-one-adb':
+  print('Wampy-free bootstrap selected: no Wampy installer assets were downloaded.')
+  print('Complete the direct install with --bootstrap walkman-one-adb after confirming root ADB and the boot backup.')
+ else:
+  print('Back up first; install Wampy v1.14.1 for this base, enable ADB and reboot, then run first_install.py install. See docs/FIRST_INSTALL.md. After verify, run finalize to remove Wampy.')
 
 def main():
  p=argparse.ArgumentParser(description=__doc__);p.add_argument('--serial',default=os.getenv('ZX300_SERIAL'));p.add_argument('--adb',default='adb')
  sub=p.add_subparsers(dest='action',required=True)
- a=sub.add_parser('prepare');a.add_argument('--base',choices=['stock','walkman-one'],required=True,help='stock: factory Sony ZX300 (recommended); walkman-one: only if already installed');a.add_argument('--core',type=Path,help='For source installs, supply the core built from the verified main commit. See docs/FIRST_INSTALL.md.');a.add_argument('--out',type=Path,required=True);a.add_argument('--cache',type=Path,default=Path.home()/'.cache/zx300-remix')
+ a=sub.add_parser('prepare');a.add_argument('--base',choices=['stock','walkman-one'],required=True,help='stock: factory Sony ZX300 (recommended); walkman-one: only if already installed');a.add_argument('--core',type=Path,help='For source installs, supply the core built from the verified main commit. See docs/FIRST_INSTALL.md.');a.add_argument('--bootstrap',choices=['wampy','walkman-one-adb'],default='wampy',help='walkman-one-adb prepares a Wampy-free bundle without Wampy installer assets');a.add_argument('--out',type=Path,required=True);a.add_argument('--cache',type=Path,default=Path.home()/'.cache/zx300-remix')
  a=sub.add_parser('doctor');a.add_argument('--bootstrap',choices=['wampy','walkman-one-adb'],default='wampy')
  a=sub.add_parser('install');a.add_argument('bundle',type=Path);a.add_argument('--backup-dir',type=Path,required=True);a.add_argument('--apply',action='store_true');a.add_argument('--bootstrap',choices=['wampy','walkman-one-adb'],default='wampy')
  a=sub.add_parser('resume-install');a.add_argument('bundle',type=Path);a.add_argument('--backup-dir',type=Path,required=True);a.add_argument('--apply',action='store_true')
@@ -178,7 +183,7 @@ def main():
  a=sub.add_parser('finalize');a.add_argument('--backup-dir',type=Path,required=True);a.add_argument('--apply',action='store_true')
  a=sub.add_parser('verify');a.add_argument('--bootstrap',choices=['wampy','walkman-one-adb'],default='wampy')
  a=p.parse_args()
- if a.action=='prepare':prepare(a.base,a.core,a.out,a.cache);return
+ if a.action=='prepare':prepare(a.base,a.core,a.out,a.cache,a.bootstrap);return
  d=FullDevice(a.serial,a.adb)
  direct=getattr(a,'bootstrap',None)=='walkman-one-adb'
  if a.action=='doctor':

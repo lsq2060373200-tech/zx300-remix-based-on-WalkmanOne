@@ -1,6 +1,6 @@
 # 无 Wampy 首装设计：Walkman One + root ADB
 
-> **状态：部分实现，尚未真机验证。** `tools/remix_boot_image.py --direct` 已能对合成 Walkman One 风格 boot 做 Wampy-free boot 构建并有主机测试；安装事务、备份和实机验证尚未完成。当前 `first_install.py` 仍要求 Wampy v1.14.1；已有当前 Remix 基线的 B 路线 overlay 更新不需要 Wampy。不要按本文直接刷机或删除 Wampy 文件。
+> **状态：代码已实现，尚未真机验证。** `tools/remix_boot_image.py --direct`、`first_install.py --bootstrap walkman-one-adb` 的 doctor/install/verify/rollback、boot/appcfg 备份和主机测试已完成；Cinder/boot/真正的 Walkman One 设备仍需第二台真机验收。原有 Wampy 路径保持不变；已有当前 Remix 基线的 B 路线 overlay 更新不需要 Wampy。不要在没有备份的实体设备上直接试写 boot。
 
 ## 1. 目标与边界
 
@@ -21,7 +21,7 @@
 - 已有 Remix B 路线的普通 overlay 更新；
 - 没有全机备份或不能接受引导分区写入的设备。
 
-## 2. 当前 Wampy 首装链路
+## 2. 旧的 Wampy 首装链路
 
 当前物理链路是：
 
@@ -43,16 +43,17 @@ Walkman One boot
 - 当前 `remix_boot_image.py` 只会把 Wampy initrd 改成 Remix initrd，不能在原厂/ Walkman One initrd 中新增 `init.remix.rc` 和 import。
 - 当前安装器还会在覆盖层中写入 Wampy wrapper，并在首装结束前要求它存在。
 
-因此，已有 root ADB 只解决了第一项，不能直接运行现有 `first_install.py`。
+因此，旧的 Wampy 分支不能直接运行；新的 `--bootstrap walkman-one-adb` 分支单独实现了 ADB 直装事务。
 
 ## 3. 新路径：`--bootstrap walkman-one-adb`
 
-建议新增一个显式引导类型，而不是让现有命令猜测：
+已新增一个显式引导类型，而不是让现有命令猜测：
 
 ```sh
 python3 -B installer/first_install.py prepare \
   --base walkman-one \
   --bootstrap walkman-one-adb \
+  --core ../remix-build/core.zip \
   --out ../remix-build/prepared
 
 python3 -B installer/first_install.py --serial <serial> doctor \
@@ -62,9 +63,11 @@ python3 -B installer/first_install.py --serial <serial> install \
   ../remix-build/prepared/zx300-remix-full.zip \
   --backup-dir ../remix-backups/<name> \
   --bootstrap walkman-one-adb
+
+# 取得授权后追加 --apply 才写 boot
 ```
 
-Wampy 路径保持原样；新模式必须显式选择，不得自动回退到 Wampy。
+Wampy 路径保持原样；新模式必须显式选择，不得自动回退到 Wampy。`prepare --bootstrap walkman-one-adb` 不再下载 Wampy 安装器材料。
 
 ### 3.1 主机端只检查
 
@@ -73,8 +76,8 @@ Wampy 路径保持原样；新模式必须显式选择，不得自动回退到 W
 1. 校验 `adb shell id` 为 root、型号 ID 为 `0x21000008`、Walkman One 版本和当前状态；
 2. 确认无 `/init.wampy.rc`、无 `/system/vendor/unknown321/{bin,lib,usr,modules}`、无 Wampy 进程；
 3. 确认 Remix 尚未安装，且 `/init.remix.rc` 不存在；
-4. 确认 qeglfs 是库存 hash，读取 `/emmc@bootimg` 并保存完整 boot 镜像；
-5. 检查 boot 镜像格式、init.rc 的 adbd 启动、当前 init 结构和候选 import 位置；
+4. 确认 qeglfs 是库存 hash；安装事务会读取 `/emmc@bootimg` 并保存完整 boot 镜像；
+5. 安装事务检查 boot 镜像格式、init.rc 的 adbd 启动、当前 init 结构和候选 import 位置；
 6. 确认 `/contents` 空间、电量、播放停止和 Preloader 救砖路径；
 7. 输出可读报告并停止，不写设备。
 
@@ -94,7 +97,7 @@ Wampy 路径保持原样；新模式必须显式选择，不得自动回退到 W
 - 保持 kernel 字节不变，检查镜像大小不超过 boot 分区；
 - 输出 boot 前后 hash、解析摘要、cpio 文件清单、init.rc 差异和剩余空间。
 
-当前工具只能“改现有文件名/内容”，不能新增 cpio 项；实现这一阶段必须先引入带完整校验的 newc cpio writer，不能靠截断或覆盖其他文件凑数。
+`remix_boot_image.py` 现已包含 newc cpio writer，能在不覆盖已有文件的前提下新增 `init.remix.rc`；主机测试覆盖了元数据往返、Wampy boot 拒绝和幂等构建。
 
 ### 3.3 Wampy-free 安装事务
 
@@ -102,7 +105,7 @@ Wampy 路径保持原样；新模式必须显式选择，不得自动回退到 W
 
 - 不要求 Wampy 文件、哈希、`_vendor` 副本或 Wampy boot 服务；
 - 不把 Wampy wrapper 写入 overlay；
-- 将目标 boot 备份和 qeglfs/appcfg 备份纳入事务；
+- 将目标 boot 和 appcfg 备份纳入事务（qeglfs 保持库存，不改写）；
 - qeglfs 默认保持库存 hash，不生成 Wampy 的 qeglfs 替换；
 - 仍按现有规则暂停播放、停止相关服务、挂载 `/system`、逐文件校验；
 - 不在安装阶段写 boot；先完成文件 overlay 和校验；
@@ -128,17 +131,22 @@ Wampy 路径保持原样；新模式必须显式选择，不得自动回退到 W
 
 失败时写回 boot-before。若 boot 写入后无法启动且 ADB 消失，进入 Preloader 救砖流程；没有 Preloader 备份和实测通道的设备不得尝试。
 
-## 4. 代码改动范围
+## 4. 代码实现范围
 
-设计落地需要动到：
+已落地到代码：
 
-- `tools/remix_boot_image.py`：**已实现**直接启动镜像构建/通用 cpio writer（`--direct`）；
-- `installer/first_install/layout.py`：Wampy 从必选变成按 bootstrap 模式检查；
-- `installer/first_install/transaction.py`：Wampy-free 的备份、文件列表、安装和回滚分支；
-- `installer/first_install/finalize.py`：独立 boot-only finalize，或合并到安装事务；
-- `installer/first_install/recovery.py`：originals 清单支持不含 Wampy 的模式；
-- `installer/first_install.py`：新增 `--bootstrap`，保留默认 Wampy 路径；
-- 文档和测试：新增设计约束、失败分支、镜像解析/写回测试。
+- `tools/remix_boot_image.py`：直接启动镜像构建/通用 cpio writer（`--direct`）；
+- `installer/first_install/direct.py`：Wampy-free 的 doctor、安装、备份、回滚和 verify；
+- `installer/first_install/layout.py`：加入 `/data/wifi-zx300`、`/data/zx-dav2` 数据 root；
+- `installer/first_install.py`：新增 `--bootstrap walkman-one-adb`，保留默认 Wampy 路径；
+- `scripts/package_first_install.py`：当前版 core 可带入 bridge、WiFi/Cinder、WebDAV、launcher、cloud-music、QML；
+- 主机测试：`installer/tests/test_direct_install.py` 覆盖脚本生成、Wampy 排除、boot 先备份后写入及回滚顺序。
+
+尚未真机验证：
+
+- direct 事务在真实 Walkman One boot 上的最终写入；
+- Preloader 恢复演练；
+- 第二台同型号设备验收。
 
 不修改：
 
@@ -160,4 +168,4 @@ Wampy 路径保持原样；新模式必须显式选择，不得自动回退到 W
 
 ## 6. 结论
 
-**理论可行，但当前不是可用功能。** boot 镜像构建器已经完成主机侧实现并通过合成镜像测试；关键剩余工作是把安装事务、备份、回滚和恢复从 Wampy boot 解耦，并在第二台真机验收。未完成这些之前，已有 root ADB 的 Walkman One 只能继续用于当前 B 路线 overlay，不能直接刷当前源码首装包。
+**代码已实现，但仍不是已验证的一键功能。** boot 镜像构建器、直装事务、备份/回滚和主机测试已完成；关键剩余工作是第二台 Walkman One 真机验收、Preloader 救援演练和对实际 boot dump 的验证。未完成这些之前，不得把生成的包当作已验收首装包发布；已有 root ADB 的 Walkman One 可以按本文命令试验，但必须保留完整备份和救援路径。

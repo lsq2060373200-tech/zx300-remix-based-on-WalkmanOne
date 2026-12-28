@@ -10,7 +10,7 @@
 
 > **2026-12-23 core 补档**：上游 `v0.4.0` Release 的 core 附件已不可用。需要 `zx300-remix-core-0.4.0.zip` 时，可直接使用 [补档下载](https://github.com/lsq2060373200-tech/zx300-remix-based-on-WalkmanOne/releases/download/v0.4.0-core.20261223/zx300-remix-core-0.4.0.zip)，SHA-256 为 `8fd661ba0c993cb82e84fa01964ec97f75a262eacf4b8fc8c0aa41df5071fb05`，详情见 [核心包补档](CORE_PACKAGE_0.4.0.md)。下载后的校验、`prepare` 参数和旧 EXE 限制见该页。若要在本机从当前 HEAD 重新打包，仍按下面的第 1 节执行。
 >
-> **Walkman One 已开 root ADB 能跳过 Wampy 吗？** 目前不能直接跳过；当前安装器仍要求 Wampy 及其启动服务。无 Wampy 首装的直接 boot 镜像构建器已实现并有合成镜像测试，但安装事务、备份和实机验证尚未完成；设计和当前边界见 [无 Wampy 首装设计](NO_WAMPY_WALKMAN_ONE.md)，不要据此直接操作。
+> **Walkman One 已开 root ADB 能跳过 Wampy 吗？** 代码已支持 `--bootstrap walkman-one-adb`：从目标机 boot 生成 Remix init、跳过 Wampy 安装器、备份 boot/appcfg，并执行直装事务。已有主机测试，但尚未在第二台 Walkman One 真机验收；原厂未 root 机仍不走这条路径。命令、回滚和限制见 [无 Wampy 首装设计](NO_WAMPY_WALKMAN_ONE.md)，不要据本页直接操作未经验证的设备。
 
 > **本 fork 的 qeglfs/probe 与 Wampy 最终清理**：首次安装事务会把 Wampy `libqeglfs.so` 换成库存 `libqeglfs.so_vendor`，安装 `libremix_qml_probe.so`，入口脚本改用 probe 的 trigger/result 协议。Wampy 仍用于首装阶段开启 root ADB；`first_install.py verify` 通过后可执行 `finalize`，切换为 Remix 自己的 init 服务、移除 Wampy payload，并恢复 Sony `*_vendor` 文件。ADB 由标准 adbd/USB 配置保留。该完整首装链仍须真机验收。
 
@@ -28,15 +28,17 @@
 
 首装构建前导出 `SONY_SYSROOT` 和 `SONY_LIBS`（目标 C++ 运行时库）；`scripts/build_first_install_native.sh` 会用它们构建无回退的 bridge helper。
 
-以下为 Linux 构建示例。`BUILD_WORKSPACE` 指向本轮工作区，`NATIVE_DIR`、`PAN_CLIENT` 和 `PAN_AUDIO` 分别指向原生程序目录及本次编译的两个客户端。使用全新的输出目录，并在运行前确认实际输入。若缺少依赖或无法重建完整载荷，先停止，保留原设备状态。
+以下为 Linux 构建示例。`BUILD_WORKSPACE` 指向本轮工作区，`NATIVE_DIR` 指向当前 native 目录；`--bridge`、`--wifi-dir`、`--wifi-license` 分别指向当前 `libzx300_player_bridge.so`、Cinder WiFi 文件和其许可/声明；WebDAV 二进制默认取 `tools/webdav`。使用全新的输出目录，并在运行前确认实际输入。若缺少依赖或无法重建完整载荷，先停止，保留原设备状态。
 
 ```sh
 python3 -B scripts/package_first_install.py \
   --build-workspace "$BUILD_WORKSPACE" --native "$NATIVE_DIR" \
-  --pan-client "$PAN_CLIENT" --pan-audio "$PAN_AUDIO" \
+  --bridge "$BRIDGE" --wifi-dir "$WIFI_DIR" --wifi-license "$WIFI_LICENSE" \
+  --version "0.4.0+current.$(date -u +%Y%m%d)" \
   --out ../remix-build/core.zip
-python3 -B installer/first_install.py prepare --base stock \
-  --core ../remix-build/core.zip --out ../remix-build/prepared
+python3 -B installer/first_install.py prepare --base walkman-one \
+  --bootstrap walkman-one-adb --core ../remix-build/core.zip \
+  --out ../remix-build/prepared
 python3 -B scripts/check_install_source.py --core ../remix-build/core.zip \
   --full ../remix-build/prepared/zx300-remix-full.zip
 ```
@@ -50,6 +52,38 @@ python3 -B scripts/check_install_source.py --core ../remix-build/core.zip \
 原厂设备参照 [Wampy 上游安装说明](https://github.com/unknown321/wampy/blob/master/INSTALL.md)，使用已校验的 `prepared` 内匹配的 Wampy v1.14.1 引导和卸载材料。Windows 引导选择内置存储，按上游要求开启 USB 存储共享，核对型号和原厂状态。原厂在 Walkman One 询问处选择 **No**。这里使用的是上游 Wampy 引导工具，不要运行旧 Remix EXE。引导会改动启动环境，更新时勿断电、拔线或重复启动。
 
 已有完全匹配的 Wampy 时跳过重复引导。等待 Sony 数据库创建完成，拨动 HOLD 打开 Wampy，再解除 HOLD。选择 **Settings → Misc → Debug → Start ADB daemon (next boot)**，正常重启。接回 USB 并关闭存储共享。在电脑用 `adb devices` 确认唯一目标。序列号只在本机使用，不贴进聊天或提交到仓库。
+
+## 2A. 无 Wampy 的 Walkman One 直装（实验性）
+
+仅适用于已经刷入 Walkman One、已确认 `adb shell id` 为 root、没有 Wampy/Remix、没有现成 Remix data roots，且接受 boot 分区和 Preloader 救砖的设备。原厂纯净机、其他机型/固件不要走本分支。当前代码有主机测试，但尚未完成第二台真机验收。
+
+```sh
+python3 -B installer/first_install.py prepare --base walkman-one \
+  --bootstrap walkman-one-adb --core ../remix-build/core.zip \
+  --out ../remix-build/prepared
+
+python3 -B installer/first_install.py --serial YOUR_ADB_SERIAL doctor \
+  --bootstrap walkman-one-adb
+python3 -B installer/first_install.py --serial YOUR_ADB_SERIAL install \
+  ../remix-build/prepared/zx300-remix-full.zip \
+  --backup-dir ../remix-backups/my-zx300-direct --bootstrap walkman-one-adb
+# 只有 dry-run 通过并取得写入授权后才追加 --apply
+python3 -B installer/first_install.py --serial YOUR_ADB_SERIAL install \
+  ../remix-build/prepared/zx300-remix-full.zip \
+  --backup-dir ../remix-backups/my-zx300-direct \
+  --bootstrap walkman-one-adb --apply
+
+# 正常重启后
+python3 -B installer/first_install.py --serial YOUR_ADB_SERIAL verify \
+  --bootstrap walkman-one-adb
+
+# 回退
+python3 -B installer/first_install.py --serial YOUR_ADB_SERIAL rollback \
+  --backup-dir ../remix-backups/my-zx300-direct \
+  --bootstrap walkman-one-adb --apply
+```
+
+该分支不会下载 Wampy 安装器材料，但完整包仍会包含 core 中的旧兼容文件；直装事务不会写入 Wampy payload。安装器会拉取目标机 boot、生成 `init.remix.rc` 直启镜像，备份 boot/appcfg 后才能写 boot。若 boot 写入后无法启动且 ADB 消失，需要 Preloader 恢复；完整说明见 [无 Wampy 首装设计](NO_WAMPY_WALKMAN_ONE.md)。
 
 ## 3. 先预检，再安装
 

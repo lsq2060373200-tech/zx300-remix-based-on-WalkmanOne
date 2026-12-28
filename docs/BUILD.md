@@ -58,9 +58,19 @@ Sony 的 libMali_linux.so、音频服务、平台插件和设备接口从用户�
 
 ## 从当前提交构建首装核心包
 
-`scripts/package_first_install.py` 写入的 `version` 可能仍为 `0.4.0`。本次源码修订由 `source_commit` 标识。上游 `v0.4.0` Release 的 core 附件已失效；需要现成 core 时使用 [核心包补档](CORE_PACKAGE_0.4.0.md)，不要从其他历史 Release 或旧 EXE 内置地址补取同名核心包。
+`scripts/package_first_install.py --version ...` 可写入明确的当前包版本；本次源码修订仍以 `source_commit` 为准。上游 `v0.4.0` Release 的 core 附件已失效；需要旧补档时使用 [核心包补档](CORE_PACKAGE_0.4.0.md)，不要从其他历史 Release 或旧 EXE 内置地址补取同名核心包。当前 fork 的当前版 core 不再依赖旧补档，但需显式传入当前 bridge、Cinder WiFi 目录及其许可文件。
 
-先用 `scripts/build_first_install_native.sh` 重建 native，再运行 `scripts/package_first_install.py`；`--native` 指向本次 native 目录，`--build-workspace` 指向含锁定依赖和既有 AstraPod 构建产物的工作区。
+先用 `scripts/build_first_install_native.sh` 重建 native，再运行 `scripts/package_first_install.py`；`--native` 指向本次 native 目录，`--build-workspace` 指向含锁定依赖和既有 AstraPod 构建产物的工作区。当前版打包示例：
+
+```sh
+python3 -B scripts/package_first_install.py \
+  --build-workspace . --native "$NATIVE_DIR" \
+  --bridge "$BRIDGE" --wifi-dir "$WIFI_DIR" --wifi-license "$WIFI_LICENSE" \
+  --version "0.4.0+current.$(date -u +%Y%m%d)" \
+  --out ../remix-build/core.zip
+```
+
+`--wifi-dir` 需要含 Cinder 的四个内核模块和 `wpa_supplicant`、`wpa_cli`、`iw`、`dhcp.sh`；包内会带入许可文件。Cinder 受 PolyForm Noncommercial 许可约束，生成的含 Cinder 包只作本地/授权非商业材料，不提交或发布二进制。无 Wampy 首装使用 `installer/first_install.py prepare --base walkman-one --bootstrap walkman-one-adb --core ...`，不会下载 Wampy 安装器材料。
 
 本地源码安装记录 `source_commit` 和构建产物的 SHA-256。无需编辑仓库里的分发元数据或历史包摘要。
 
