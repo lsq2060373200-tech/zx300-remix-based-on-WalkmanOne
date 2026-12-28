@@ -4,7 +4,7 @@
 
 > 最近状态（2026-12-28）：`0.4.0` core 补档仍保留；无 Wampy 的 Walkman One 直装代码已实现并有主机测试，尚未真机验收，原厂未 root 设备仍不能用这条路径。当前源码 core 可由 `scripts/package_first_install.py` 重新生成，包含当前 bridge、WiFi、launcher、cloud-music、QML 和 WebDAV。Cinder 文件受 PolyForm Noncommercial 1.0.0 约束，仅可免费、非商业再分发；当前 release 包携带 Cinder 许可证、第三方通知和 GPL/LGPL 源码提供说明，不销售、不作商业使用。当前 B 路线 overlay 更新不需要 Wampy。参考机已合入离开列表页取消未完成加载、休眠后 WiFi 数据路径自愈和 probe PowerSave 状态补报，以及本地下载/播放队列封面和列表底部的上一页/可修改页码/下一页分页；歌曲/专辑搜索也支持分页；索尼主页第二页下方新增“文件共享”入口，支持 WebDAV 共享，入口内可扫描附近 WiFi 并输入密码连接；WebDAV 根目录已改为并列的 `INTERNAL/` 与 `SDCARD/`，共享期间关闭 WiFi 省电，SD 卡根目录时间显示最新子项时间。当前参考机还合入 8×8 GPU 封面纹理、在线播放封面 240–360px、本地播放 720px、主界面底栏随封面联动、歌词页无接缝和内存优化；每次开机自动清理网易云封面、歌词、数字歌曲元数据和孤儿 `.tmp.*` 临时图缓存。
 
-> **当前 release**：[v0.4.0-current.20261228](https://github.com/lsq2060373200-tech/zx300-remix-based-on-WalkmanOne/releases/tag/v0.4.0-current.20261228)。这是非商业预发布：core 包、完整包、Cinder 许可/第三方通知/源码提供说明和 Cinder v0.4.6-rc3 源码归档均在附件中；无 Wampy 的直装路径尚未完成第二台真机验收。
+> **当前 release**：[v0.4.0-current.20261228](https://github.com/lsq2060373200-tech/zx300-remix-based-on-WalkmanOne/releases/tag/v0.4.0-current.20261228)。这是非商业预发布：core 包、完整包、Cinder 许可/第三方通知/源码提供说明和 Cinder v0.4.6-rc3 源码归档均在附件中；无 Wampy 的直装路径尚未完成第二台真机验收。已经装过 Wampy 的设备请看 [Wampy 已安装设备分支](docs/WAMPY_INSTALLED.md)。
 
 > **首次安装 / 原厂起点**：设备是 Sony 原厂 **2.02**，或准备从原厂重新开始，请先看 [从原厂 2.02 开始安装](docs/INSTALL_FROM_2.02.md)。其中包含 Wampy 与可选 Walkman One 的下载入口、备份和两种安装路线；本页下方主要描述已有 B 路线基线的 overlay 更新。
 
@@ -63,7 +63,7 @@
 
 使用 AI 时，请把 `https://github.com/lsq2060373200-tech/zx300-remix-based-on-WalkmanOne`、[AI 更新指南](Agent_Install_Gudie.md) 和 [当前配置安装资料](docs/CURRENT_INSTALL.md) 一起提供。AI 必须先读 [AGENTS.md](AGENTS.md) 和指南，核对提交、设备基线、备份和用户授权；没有匹配基线的设备必须停下，不要刷机或覆盖旧事务。AI 默认要构建并安装指南第 4、5 节的**完整 overlay**（包括 WebDAV 的 `zxdav` 与全部脚本），然后运行 `python3 tools/install_optional_features.py --check`；可选补丁缺失时，在取得授权后运行 `--apply`。不能只装 launcher/cloud-music/QML，或跳过可选补丁后报告当前配置完整。
 
-[从原厂 2.02 开始](docs/INSTALL_FROM_2.02.md) · [当前配置安装资料](docs/CURRENT_INSTALL.md) · [AI 更新指南](Agent_Install_Gudie.md) · [源码首装与最终清理](docs/FIRST_INSTALL.md) · [核心包补档](docs/CORE_PACKAGE_0.4.0.md) · [库存状态栏电量补丁](docs/STOCK_BATTERY.md) · [有声读物与逐曲续播](docs/AUDIOBOOKS.md) · [Cinder 再分发与许可声明](docs/CINDER_LICENSE.md) · [无 Wampy 首装设计](docs/NO_WAMPY_WALKMAN_ONE.md) · [无 Wampy Issue](https://github.com/lsq2060373200-tech/zx300-remix-based-on-WalkmanOne/issues/1) · [构建与依赖](docs/BUILD.md) · [架构与状态](docs/ARCHITECTURE.md) · [Remix QML probe](tools/remix_qml_probe.md) · [PlayerService bridge](tools/native-cloud/WALKMAN_PLAYER_NOTES.md) · [更新停滞时的只读检查](docs/UPDATE_STALLED.md)
+[从原厂 2.02 开始](docs/INSTALL_FROM_2.02.md) · [当前配置安装资料](docs/CURRENT_INSTALL.md) · [AI 更新指南](Agent_Install_Gudie.md) · [源码首装与最终清理](docs/FIRST_INSTALL.md) · [核心包补档](docs/CORE_PACKAGE_0.4.0.md) · [库存状态栏电量补丁](docs/STOCK_BATTERY.md) · [有声读物与逐曲续播](docs/AUDIOBOOKS.md) · [Cinder 再分发与许可声明](docs/CINDER_LICENSE.md) · [Wampy 已安装设备分支](docs/WAMPY_INSTALLED.md) · [无 Wampy 首装设计](docs/NO_WAMPY_WALKMAN_ONE.md) · [无 Wampy Issue](https://github.com/lsq2060373200-tech/zx300-remix-based-on-WalkmanOne/issues/1) · [构建与依赖](docs/BUILD.md) · [架构与状态](docs/ARCHITECTURE.md) · [Remix QML probe](tools/remix_qml_probe.md) · [PlayerService bridge](tools/native-cloud/WALKMAN_PLAYER_NOTES.md) · [更新停滞时的只读检查](docs/UPDATE_STALLED.md)
 
 ## 当前配置的主要功能
 

@@ -1,6 +1,6 @@
 # 无 Wampy 首装设计：Walkman One + root ADB
 
-> **状态：代码已实现，尚未真机验证。** `tools/remix_boot_image.py --direct`、`first_install.py --bootstrap walkman-one-adb` 的 doctor/install/verify/rollback、boot/appcfg 备份和主机测试已完成；Cinder/boot/真正的 Walkman One 设备仍需第二台真机验收。原有 Wampy 路径保持不变；已有当前 Remix 基线的 B 路线 overlay 更新不需要 Wampy。不要在没有备份的实体设备上直接试写 boot。
+> **状态：代码已实现，尚未真机验证。** `tools/remix_boot_image.py --direct`、`first_install.py --bootstrap walkman-one-adb` 的 doctor/install/verify/rollback、boot/appcfg 备份和主机测试已完成；Cinder/boot/真正的 Walkman One 设备仍需第二台真机验收。原有 Wampy 路径保持不变；已有当前 Remix 基线的 B 路线 overlay 更新不需要 Wampy；已经装过 Wampy、尚无 Remix 的设备请走 [Wampy 已安装设备分支](WAMPY_INSTALLED.md)，不要使用本页的无 Wampy 事务。不要在没有备份的实体设备上直接试写 boot。
 
 ## 1. 目标与边界
 
