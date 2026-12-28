@@ -17,7 +17,7 @@ opened with the normal local-playback path.
 - Device generator: `/system/vendor/rockbox-zx300/network/remix-local-index`
 - Input: `/db/MTPDB.dat`, pulled from the player for the host generator.
 - Current reference library: 7,102 `object_type=2, media_type=1, group_id=1`
-  entries; index size 2,286,444 bytes.
+  entries; index size 2,278,421 bytes.
 
 The host index remains useful for development.  The native delete script now
 runs the device-side generator after a delete and the search overlay reloads
