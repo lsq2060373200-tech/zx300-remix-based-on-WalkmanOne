@@ -1003,7 +1003,7 @@ Rectangle {
  function toggleSearchMode(){finishComposition();searchAlbum=!searchAlbum;if(String(searchText.text||"").replace(/\s+/g,""))submitSearch();else resetSearch();}
  function createRequest(){return new XMLHttpRequest();}
  function request(method,route,body,callback) {
-  var r=createRequest(),done=false,entry={until:Date.now()+(route.indexOf("analysis")===0?850:(route==="status"||route.indexOf("status/")===0||route.indexOf("pulse/")===0)?3000:(route==="local-tracks"?180000:(route==="local-folders"||route==="download-folders"?60000:12000)))};
+  var r=createRequest(),done=false,entry={until:Date.now()+((route==="status"||route.indexOf("status/")===0||route.indexOf("pulse/")===0)?3000:(route==="local-tracks"?180000:(route==="local-folders"||route==="download-folders"?60000:12000)))};
   function finish(code,text){
    if(done)return;
    done=true;r.onreadystatechange=null;
@@ -1837,7 +1837,6 @@ Rectangle {
   else if(name==="sequence"){c.moveTo(-12,-7);c.lineTo(6,-7);c.moveTo(2,-11);c.lineTo(7,-7);c.lineTo(2,-3);c.moveTo(-12,0);c.lineTo(0,0);c.moveTo(-12,7);c.lineTo(0,7);c.stroke();}
   else if(name==="repeat"){c.moveTo(-12,-5);c.lineTo(8,-5);c.moveTo(4,-9);c.lineTo(9,-5);c.lineTo(4,-1);c.moveTo(12,5);c.lineTo(-8,5);c.moveTo(-4,1);c.lineTo(-9,5);c.lineTo(-4,9);c.stroke();}
   else if(name==="shuffle"){c.moveTo(-12,-7);c.lineTo(-3,-7);c.lineTo(4,7);c.lineTo(11,7);c.moveTo(7,3);c.lineTo(12,7);c.lineTo(7,11);c.moveTo(-12,7);c.lineTo(-3,7);c.lineTo(4,-7);c.lineTo(11,-7);c.moveTo(7,-11);c.lineTo(12,-7);c.lineTo(7,-3);c.stroke();}
-  else if(name==="analysis"){for(var u=0;u<5;u++){var amp=[4,8,12,6,9][u];c.moveTo(u*5-10,-amp);c.lineTo(u*5-10,amp);}c.stroke();}
   else if(name==="lyrics"){c.moveTo(-11,-10);c.lineTo(11,-10);c.lineTo(11,7);c.lineTo(-2,7);c.lineTo(-7,12);c.lineTo(-7,7);c.lineTo(-11,7);c.closePath();c.stroke();c.beginPath();c.moveTo(-6,-4);c.lineTo(6,-4);c.moveTo(-6,1);c.lineTo(3,1);c.stroke();}
   else if(name==="coverflow"){c.strokeRect(-5,-10,10,20);c.moveTo(-8,-7);c.lineTo(-13,-4);c.lineTo(-13,7);c.lineTo(-8,10);c.moveTo(8,-7);c.lineTo(13,-4);c.lineTo(13,7);c.lineTo(8,10);c.stroke();}
   else if(name==="close"){c.moveTo(-7,-7);c.lineTo(7,7);c.moveTo(7,-7);c.lineTo(-7,7);c.stroke();}

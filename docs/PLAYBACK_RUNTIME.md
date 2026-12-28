@@ -27,7 +27,7 @@
 | playback_session.h | 有界控制队列、消息分帧、停滞检测 |
 | decoder_transport.h | 管道、进程、状态解析和资源回收 |
 | playback_engine.h、playback_recovery.h | 启动、退出、重试和输出切换 |
-| playback_power.h、PAN 的 stream_power.sh | 限时唤醒锁、息屏核心调度和释放 |
+| playback_power.h | 限时唤醒锁和释放 |
 | output_policy.h | 有线通路切换与恢复顺序、蓝牙发送时钟 |
 
 已有状态字段继续保留。新增的 `player.phase` 由服务根据当前任务计算。可取 idle、starting、playing、buffering、paused、recovering、switching、failed 和 ended。重试或切换中暂停时，以原有的 paused 字段判断是否应当出声。playing 表示解码器正在运行，不能单凭它认定耳机有声。
@@ -53,7 +53,6 @@
 
 ```sh
 python -m unittest discover -s tests -p test_playback_runtime.py -v
-python -m unittest discover -s tests -p test_stream_power.py -v
 python -m unittest discover -s tests -p test_stream_ranges.py -v
 ```
 

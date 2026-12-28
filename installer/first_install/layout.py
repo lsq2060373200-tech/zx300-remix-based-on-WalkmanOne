@@ -19,7 +19,7 @@ REQUIRED=['system/vendor/rockbox-zx300/'+n for n in ['launcher','supervisor','pa
  'libremix_qml_probe.so',
  'network/cloud-music','network/cloud-player','network/state',
  'network/networkctl.sh',
- 'network/worker.sh','network/dhcp-hook.sh','network/stream_power.sh','network/ca.pem']]+SYSTEM_FILES+[WAMPY,
+ 'network/worker.sh','network/dhcp-hook.sh','network/ca.pem']]+SYSTEM_FILES+[WAMPY,
  'system/vendor/sony/fonts-zx300/NotoSansCJKsc-Regular.otf',
  'contents/.astrapod-zx300/fonts-r14/26-noto-sans-medium.pbf']
 MODEL_IDS={'0x23000004':'NW-ZX300A','0x23000006':'NW-ZX300','0x23000007':'NW-ZX300',

@@ -4,12 +4,12 @@ on:
     paths: ['resources/sony-cloud/**', 'resources/astrapod/Sony*.qml',
             'tools/build_sony_cloud_script.py', 'tools/test_sony_cloud_init.py',
             'tests/sony_cloud_init.*', 'tests/test_sony_page_motion.py',
-            'tools/native-cloud/**', 'tools/build_native_cloud.sh', 'scripts/build_first_install_native.sh', 'tools/music-plus/**', 'tools/zx300_launcher.c', 'tests/test_playback_runtime.py', 'tests/test_stream_power.py', 'tools/pan/**', 'tools/prepare_sony_session_bundle.py', 'tests/test_sony_session_bundle.py', 'tests/tst_sony_playback_session.qml', 'tests/test_pan*.py', 'tests/test_cloud_quality.py', 'tests/test_cloud_artwork.py', 'tests/test_cloud_stream.py', 'tests/test_stream_ranges.py', 'tests/test_range_http.py', 'tests/test_cloud_resume.py', 'tests/test_cloud_publish.py', 'tests/test_quality_cache.py', 'scripts/prepare_audio_test_deps.py', '.github/workflows/cloud-audio.yml']
+            'tools/native-cloud/**', 'tools/build_native_cloud.sh', 'scripts/build_first_install_native.sh', 'tools/music-plus/**', 'tools/zx300_launcher.c', 'tests/test_playback_runtime.py', 'tools/pan/**', 'tools/prepare_sony_session_bundle.py', 'tests/test_sony_session_bundle.py', 'tests/tst_sony_playback_session.qml', 'tests/test_pan*.py', 'tests/test_cloud_quality.py', 'tests/test_cloud_artwork.py', 'tests/test_cloud_stream.py', 'tests/test_stream_ranges.py', 'tests/test_range_http.py', 'tests/test_cloud_resume.py', 'tests/test_cloud_publish.py', 'tests/test_quality_cache.py', 'scripts/prepare_audio_test_deps.py', '.github/workflows/cloud-audio.yml']
   pull_request:
     paths: ['resources/sony-cloud/**', 'resources/astrapod/Sony*.qml',
             'tools/build_sony_cloud_script.py', 'tools/test_sony_cloud_init.py',
             'tests/sony_cloud_init.*', 'tests/test_sony_page_motion.py',
-            'tools/native-cloud/**', 'tools/build_native_cloud.sh', 'scripts/build_first_install_native.sh', 'tools/music-plus/**', 'tools/zx300_launcher.c', 'tests/test_playback_runtime.py', 'tests/test_stream_power.py', 'tools/pan/**', 'tools/prepare_sony_session_bundle.py', 'tests/test_sony_session_bundle.py', 'tests/tst_sony_playback_session.qml', 'tests/test_pan*.py', 'tests/test_cloud_quality.py', 'tests/test_cloud_artwork.py', 'tests/test_cloud_stream.py', 'tests/test_stream_ranges.py', 'tests/test_range_http.py', 'tests/test_cloud_resume.py', 'tests/test_cloud_publish.py', 'tests/test_quality_cache.py', 'scripts/prepare_audio_test_deps.py', '.github/workflows/cloud-audio.yml']
+            'tools/native-cloud/**', 'tools/build_native_cloud.sh', 'scripts/build_first_install_native.sh', 'tools/music-plus/**', 'tools/zx300_launcher.c', 'tests/test_playback_runtime.py', 'tools/pan/**', 'tools/prepare_sony_session_bundle.py', 'tests/test_sony_session_bundle.py', 'tests/tst_sony_playback_session.qml', 'tests/test_pan*.py', 'tests/test_cloud_quality.py', 'tests/test_cloud_artwork.py', 'tests/test_cloud_stream.py', 'tests/test_stream_ranges.py', 'tests/test_range_http.py', 'tests/test_cloud_resume.py', 'tests/test_cloud_publish.py', 'tests/test_quality_cache.py', 'scripts/prepare_audio_test_deps.py', '.github/workflows/cloud-audio.yml']
 permissions:
   contents: read
 jobs:
@@ -61,7 +61,6 @@ jobs:
           python -m unittest discover -s tests -p test_cloud_artwork.py -v
           python -m unittest discover -s tests -p test_quality_cache.py -v
           python -m unittest discover -s tests -p test_stream_ranges.py -v
-          python -m unittest discover -s tests -p test_stream_power.py -v
           python -m unittest discover -s tests -p test_range_http.py -v
           # The other stream test belongs to the separate Astrapod source tree.
           python -m unittest discover -s tests -p test_cloud_stream.py -k publication -v
