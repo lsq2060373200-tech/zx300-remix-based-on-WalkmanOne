@@ -327,22 +327,6 @@ static bool native_action(cJSON*j){
   if(batch.running||native.clearing||native.jobs[0].pid)return false;
   return cJSON_IsTrue(cJSON_GetObjectItem(j,"confirm"))&&native_sony_db_update();
  }
- if(!strcmp(cmd,"sony-delete-current")){
-  if(batch.running||native.clearing||native.jobs[0].pid)return false;
-  if(!cJSON_IsTrue(cJSON_GetObjectItem(j,"confirm")))return false;
-  pid_t p=fork();
-  if(p<0)return false;
-  if(p==0){
-   for(int fd=3;fd<256;fd++)close(fd);
-   setsid();
-   pid_t q=fork();
-   if(q<0)_exit(1);
-   if(q>0)_exit(0);
-   execl("/system/xbin/busybox","busybox","sh",BASE "/network/remix-delete-current.sh",(char*)NULL);
-   _exit(1);
-  }
-  return true;
- }
  if(!native.active)return false;
  if(!strcmp(cmd,"wifi-connect")){
   cJSON *pw=cJSON_GetObjectItemCaseSensitive(j,"password");
