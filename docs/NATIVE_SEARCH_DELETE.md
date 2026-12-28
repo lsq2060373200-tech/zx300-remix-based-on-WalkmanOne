@@ -7,33 +7,41 @@ is rebuilt by this experiment.
 
 ## Native local search
 
-A small `搜索` button is placed on the native `AllTrackList` page.  Its background
-is black to match the native page.  It opens
-an injected overlay with the stock `ImePanelPopup.qml` (the native Pinyin /
-English input panel) and searches the generated index.  Selecting a result
-calls the real `AllTrackList.touchListAt(index, title)` signal, so Sony's own
-player creates the queue; this is not a cloud queue.
+A black, icon-only search button (48x48, white magnifier) sits at the top-right
+of the native `AllTrackList` list area.  Its position is adapted to the ZX300
+page geometry (the native title area is 88px; the button center is near
+x368/y124), not copied literally from the WM1A 480x854 layout.
 
-- Index: `/contents/.remix-diag/local-library.json`
-- Device-side generator: `/system/vendor/rockbox-zx300/network/remix-local-index`
-- Host generator remains `python tools/remix_local_index.py <MTPDB.dat> <out.json>`.
-- The index order is the SQL order used by the MTPDB all-songs query
-  (`initial, sort_str, object_id`).  It must match the native All Songs order
-  for `touchListAt` to select the intended track.
-- The native overlay closes the input panel through
-  `InputContextProxyHelper.closeInputContextPlugin()` after a query, so the
-  keyboard does not remain over the result list.  The `ImePanelPopup` instance
-  is reused; on reopen the panel is recreated with `onImeTypeChanged()`.
-  Destroying the popup while closing the plugin hung the Qt UI thread, so the
-  implementation follows the reference's open/close/reopen model instead of
-  destroying the QML object.  First open and reopen were both verified with
-  `Qt.inputMethod.visible === true`.
+Tapping it opens an in-page SearchView over the list area below the native
+`所有歌曲` title.  The native screen, title and navigation stay in place; this
+is not a separate page or a new route.  The view follows the WM1A record 4.1 /
+4.3 layout:
 
-The index is rebuilt after a native delete by the same delete script.  The
-overlay calls `reloadIndex()` after a successful delete.  The current index
-generator is a small dynamically-linked SQLite helper; it loads
-`/system/lib/libsqlite3.so` at runtime and does not add a link dependency to
-the launcher.
+- back arrow at the left;
+- large search box with search/clear icons;
+- info line `曲库中 N 首，找到 M 首`;
+- 85px result rows: title 26px/312px, format 80px at right (high-resolution
+  gold), duration below it, artist on the second line, `#333333` divider;
+- selecting a result calls the real `AllTrackList.touchListAt(index, title)`.
+
+The ZX300 adaptation uses the stock `ImePanelPopup.qml` as the input panel,
+not the record's direct `InputContextProxyHelper` path.  On this device the
+direct-helper / reparented experimental variants repeatedly froze the Qt UI
+and triggered watchdog resets; that path was removed.  `ImePanelPopup` is
+reused, closed through `Qt.inputMethod.commit()` +
+`closeInputContextPlugin()`, and reloaded on reopen with `onImeTypeChanged()`.
+Destroying it while closing is also avoided.  The popup's own field is used
+for typing; its OK runs the query, then results are shown in the in-page view.
+This tradeoff keeps the page layout but does not mirror the record's live
+type-to-filter while the native input panel is open.
+
+Index: `/contents/.remix-diag/local-library.json`.  The device-side generator
+is `/system/vendor/rockbox-zx300/network/remix-local-index`; the host generator
+is `python tools/remix_local_index.py <MTPDB.dat> <out.json>`.  The index order
+is the MTPDB all-songs SQL order (`initial, sort_str, object_id`).  The current
+library is 7,099 tracks: the user deleted three NetEase local files themselves;
+the index was regenerated from that DB after confirming it was not a native
+delete.
 
 ## Native delete-current
 
@@ -49,6 +57,15 @@ confirmation overlay.  The old floating delete button on the player page was
 removed.  The menu-item click was verified by emitting `menuChange(-7777)`;
 it opened the confirmation without sending a delete request or removing a
 file.
+
+The row uses the native 66x88 icon column and a 66x88 white trash-can asset
+(`ic_trash.png`), so it matches the existing OptionMenu items, which all carry
+native icons.  After appending the row the component re-runs the menu's
+`setWidth()` (with retries) so the new row gets the same icon/text column
+widths.  A screenshot of the native menu confirmed the row sits with the other
+items at the same height and with a matching icon; no visual overlap was
+observed.  The search/back/trash icons are deployed under
+`/contents/.remix-diag/ui/`.
 
 The queued operation is intentionally outside the QML event loop:
 
@@ -79,6 +96,8 @@ rebuilt after this route was added.
 
 - `resources/astrapod/SonyNativeSearch.qml`
 - `resources/astrapod/SonyNativeDelete.qml`
+- `resources/native-icons/ic_trash.png`, `ic_search.png`, `ic_search_dark.png`,
+  `ic_back.png` (deployed to `/contents/.remix-diag/ui/`)
 - `tools/native-cloud/remix_delete_current.sh` (LF line endings)
 - `tools/native-cloud/remix_local_index.c`
 - `tools/build_sony_cloud_script.py` embeds both native components.

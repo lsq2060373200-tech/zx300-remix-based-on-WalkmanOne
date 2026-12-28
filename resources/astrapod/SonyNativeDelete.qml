@@ -118,10 +118,30 @@ Rectangle {
                 return true;
             }
         }
-        model.append({ list_data: "删除", level: 1, groupL1: -1, index: -7777, type: "true", coverIcon: "" });
+        model.append({ list_data: "删除", level: 1, groupL1: -1, index: -7777, type: "true",
+                       coverIcon: "file:///contents/.remix-diag/ui/ic_trash.png" });
         try { optionList.menuChange.connect(deleteRoot.menuChanged); } catch (e) {}
         menuPatched = true;
+        relayoutTimer.tries = 0;
+        relayoutTimer.restart();
         return true;
+    }
+
+    function relayoutMenu() {
+        if (!optionList) return false;
+        try { optionList.setWidth(); return true; } catch (e) { return false; }
+    }
+
+    Timer {
+        id: relayoutTimer
+        interval: 80
+        repeat: true
+        running: false
+        property int tries: 0
+        onTriggered: {
+            if (deleteRoot.relayoutMenu()) stop();
+            else if (++tries > 20) stop();
+        }
     }
 
     function menuChanged(index) {
