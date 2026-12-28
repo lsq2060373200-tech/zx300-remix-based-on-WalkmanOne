@@ -1,55 +1,60 @@
-# Cinder 再分发与许可声明
+# Cinder WiFi 组件与许可声明
 
-本页记录当前首装包内的 Cinder Wi-Fi 组件的许可、通知和源码提供方式。它是工程记录，不构成法律意见；发布前应按许可证原文复核。
+当前首装包只包含 Cinder 的 `wifi/` 组件（版本 `v0.4.6-rc3`），不包含 Cinder 主程序 `cinder-home` 或其他 Cinder 应用代码。许可按 Cinder 仓库自己的分层说明处理：
 
-当前发布：<https://github.com/lsq2060373200-tech/zx300-remix-based-on-WalkmanOne/releases/tag/v0.4.0-current.20261228>（预发布，非商业分发）。发布附件包含 `Cinder-LICENSES.zip`、`Cinder-v0.4.6-rc3-source.tar.gz`、`MANIFEST.txt`、`SHA256SUMS`，首装包内也带有同一套许可文本。
+- Cinder 主程序和 `cinder-home` 等 Cinder 自有代码使用 PolyForm Noncommercial 1.0.0；本项目没有把这类代码放进 WiFi-only 包。
+- Cinder 的 `wifi/` 目录、构建脚本、补丁和设备脚本使用 **GPL-2.0**。Cinder 的 `wifi/README.md` 明确写明 "Everything here is GPL-2.0 ... kept apart from Cinder's own files for that reason."
+- 随包的 `wpa_supplicant`、`iw`、Linux backports/MediaTek 驱动等还分别受 BSD-3-Clause、ISC、GPL-2.0、LGPL-2.1、Apache-2.0 等上游许可证约束。
 
-## 结论
+本页是工程记录，不构成法律意见；公开发布前仍建议让熟悉 GPL 合规的人复核。
 
-按 Cinder `v0.4.6-rc3` 自带的 [LICENSE](../LICENSES/Cinder-LICENSE.txt)（PolyForm Noncommercial License 1.0.0）：
+当前预发布：<https://github.com/lsq2060373200-tech/zx300-remix-based-on-WalkmanOne/releases/tag/v0.4.0-current.20261228>
 
-- **可以**为非商业目的使用、修改、分享和再分发；
-- **不可以**出售 Cinder，或把它并入出售的产品；
-- 再分发时必须让接收者拿到许可证文本或链接，以及所有 `Required Notice:` 行；
-- Cinder 的 Wi-Fi 目录和内核模块包含 GPL-2.0 组件，也包含 BSD/ISC/LGPL 等第三方组件，需要同时携带对应的第三方通知和许可证文本；
-- 本项目发布的包保持免费、非商业；不把 Cinder 重许可为 MIT 或其他许可证。
+## Cinder WiFi 的构建来源
 
-本项目的当前 GitHub release 使用免费非商业分发方式，随包附带许可文本、第三方通知和源码提供说明。
+| 文件 | 来源 | 主要许可 |
+| --- | --- | --- |
+| `compat.ko`、`cfg80211.ko` | Sony GPL 内核树中的 Linux backports 3.17.1 | GPL-2.0 |
+| `mtk_wmt_wifi_soc.ko` | Sony GPL 内核树中的 MediaTek CONSYS WMT glue | GPL-2.0 |
+| `wlan_mt.ko` | Sony GPL 内核树中的 MediaTek `mt_soc` WLAN 驱动，Cinder 加了两处补丁 | GPL-2.0 |
+| `wpa_supplicant`、`wpa_cli` | wpa_supplicant 2.12，静态构建 OpenSSL 3.5.9，链接 libnl-tiny | BSD-3-Clause、OpenSSL Apache-2.0、libnl-tiny LGPL-2.1 |
+| `iw` | iw 5.19，静态构建 libnl 3.7.0 | ISC、libnl LGPL-2.1 |
+| `dhcp.sh` | Cinder 的 `wifi/device/dhcp.sh` | GPL-2.0 |
+| `start-wifi.sh`、`wifictl.sh` | 本项目自己的 ZX300 Remix 脚本，运行时调用上面的 Cinder WiFi 文件 | 本项目许可证 |
 
-## 当前 release 的声明材料
+## 当前包内的许可材料
 
-包内 `system/vendor/rockbox-zx300/licenses/` 已包含：
+包内 `system/vendor/rockbox-zx300/licenses/` 包含：
 
-- `Cinder-LICENSE.txt`：PolyForm Noncommercial 1.0.0，含 Required Notice；
-- `Cinder-VERSION.txt`：Cinder 版本 `v0.4.6-rc3` 和源码位置；
-- `Cinder-WiFi-GPL-2.0.txt`：Cinder Wi-Fi 目录的 GPL-2.0 文本；
+- `Cinder-VERSION.txt`：Cinder WiFi 版本和来源；
+- `Cinder-WiFi-GPL-2.0.txt`：`wifi/` 组件的 GPL-2.0 文本；
 - `Cinder-WiFi-NOTICE.txt`：Wi-Fi 组件和第三方项目清单；
-- `Cinder-WiFi-*.txt`：wifi/licenses 下的第三方许可证文本；
+- `Cinder-WiFi-*.txt`：wpa_supplicant、iw、OpenSSL、LGPL、curl 等第三方许可证文本；
 - `Cinder-SOURCE-OFFER.txt`：GPL/LGPL 对应源码和构建脚本位置、源码提供说明。
 
-仓库的 [LICENSES](../LICENSES) 目录保存同一份许可证文本，便于直接查阅。
+Cinder 主程序的 PolyForm Noncommercial 许可证、Required Notice 和 `cinder-home` 源码不放入本 WiFi-only 包。Cinder WiFi 源码归档只包含 `wifi/` 目录及其构建脚本、补丁和许可文件。
 
 ## 源码与构建
 
-- Cinder 源码：<https://github.com/superwilso/Cinder/tree/v0.4.6-rc3>
+- Cinder WiFi 源码：<https://github.com/superwilso/Cinder/tree/v0.4.6-rc3/wifi>
 - Cinder 版本：`v0.4.6-rc3`，提交 `a11a554`
-- Wi-Fi 构建：Cinder 的 `wifi/README.md`、`wifi/build.sh`、`wifi/build-userland.sh`
-- 内核模块来自 Sony NW-A50 系列的 GPL 内核源码树，加上 Cinder Wi-Fi 目录中的补丁；具体版本和补丁见 Cinder Wi-Fi 文档。
-- `wpa_supplicant`（BSD-3-Clause）、`iw`（ISC）、`libnl`/`libnl-tiny`（LGPL-2.1）等第三方源码版本和校验值由 Cinder 构建脚本固定。
+- 构建脚本：`wifi/README.md`、`wifi/build.sh`、`wifi/build-userland.sh`
+- 内核模块来自 Sony NW-A50 系列的 GPL 内核源码树，加 Cinder `wifi/patches/` 中的补丁。
+- `wpa_supplicant`、`iw`、`libnl`/`libnl-tiny` 等上游版本和校验值由 Cinder 构建脚本固定。
 
-`Cinder-SOURCE-OFFER.txt` 提供至少三年的对应源码获取说明；如上游 URL 已包含对应源码，可通过该 URL 获取。
+`Cinder-SOURCE-OFFER.txt` 提供至少三年的对应源码获取说明；如果上游 URL 已经包含对应源码，可通过该 URL 获取。
 
-## 发布时的边界
+## 边界
 
-- 不把 Cinder 或包含 Cinder 的包用于销售、付费分发或商业产品；
-- 不在没有许可证文本、第三方通知和源码提供说明的情况下上传包；
-- 不把 Cinder 文件重新标记为仓库主许可证；
-- 修改 Cinder 文件时，保留 Required Notice 和原许可证文本，并遵循其变更条款。
+- WiFi-only 包不等于 Cinder 主程序包；不要把它描述为包含 Cinder 应用；
+- 如果以后把 `cinder-home` 或其他 Cinder 主程序代码加入发布包，需要重新按 PolyForm Noncommercial 1.0.0 处理并附带其 Required Notice；
+- `wifi/` 的 GPL-2.0 义务、第三方许可证义务和源码提供义务不能省略；
+- 不把 Cinder WiFi 文件重新标记为本项目主许可证。
 
 ## 参考
 
-- [Cinder LICENSE](../LICENSES/Cinder-LICENSE.txt)
 - [Cinder v0.4.6-rc3](https://github.com/superwilso/Cinder/tree/v0.4.6-rc3)
-- [Cinder Wi-Fi NOTICE](../LICENSES/Cinder-WiFi-NOTICE.txt)
+- [Cinder WiFi README](https://github.com/superwilso/Cinder/blob/v0.4.6-rc3/wifi/README.md)
+- [Cinder WiFi LICENSE](https://github.com/superwilso/Cinder/blob/v0.4.6-rc3/wifi/LICENSE)
+- [Cinder WiFi NOTICE](https://github.com/superwilso/Cinder/blob/v0.4.6-rc3/wifi/NOTICE)
 - [Cinder SOURCE OFFER](../LICENSES/Cinder-SOURCE-OFFER.txt)
-- [PolyForm Noncommercial 1.0.0](https://polyformproject.org/licenses/noncommercial/1.0.0)

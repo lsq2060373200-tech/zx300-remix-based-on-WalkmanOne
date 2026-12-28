@@ -1,12 +1,17 @@
-Cinder version: v0.4.6-rc3
+Cinder Wi-Fi component: v0.4.6-rc3
 Cinder commit: a11a554
 Upstream: https://github.com/superwilso/Cinder
-License: PolyForm Noncommercial License 1.0.0 (see Cinder-LICENSE.txt)
-Required Notice: Copyright (c) 2026 superwilso (https://github.com/superwilso/Cinder)
+License of the Cinder wifi/ directory and its kernel-module integration:
+  GNU General Public License version 2 (GPL-2.0), see Cinder-WiFi-GPL-2.0.txt.
 
 The Wi-Fi files in this package were taken from the matching Cinder release:
 compat.ko, cfg80211.ko, mtk_wmt_wifi_soc.ko, wlan_mt.ko, wpa_supplicant,
 wpa_cli, iw, and dhcp.sh.
 
-Cinder releases up to v0.3.18 were MIT. This package uses v0.4.6-rc3 and the
-PolyForm Noncommercial License 1.0.0 for Cinder-derived material.
+This is a Wi-Fi-only package. Cinder's root application code, its PolyForm
+Noncommercial license and Cinder's Required Notice are not included because no
+Cinder application code is redistributed here. Cinder's own wifi/README.md
+states that the wifi/ directory is licensed separately under GPL-2.0.
+
+Cinder releases up to v0.3.18 were MIT for the Cinder application; that fact is
+not used to relicense the current wifi/ directory.

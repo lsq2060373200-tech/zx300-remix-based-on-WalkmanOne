@@ -1,13 +1,16 @@
 Cinder Wi-Fi source offer
 =========================
 
-This package includes Cinder Wi-Fi binaries under the following licenses:
+This package contains only the Wi-Fi component taken from Cinder v0.4.6-rc3.
+Cinder's root application code and its PolyForm Noncommercial license are not
+included. Cinder's wifi/README.md and wifi/LICENSE state that the wifi/
+directory, its build scripts, patches and device scripts are GPL-2.0.
 
-* Cinder and its Wi-Fi integration: PolyForm Noncommercial License 1.0.0.
-  The required notice and license text are in Cinder-LICENSE.txt.
-* Cinder's Wi-Fi directory, kernel-module integration and device scripts:
-  GPL-2.0. The license text is in Cinder-WiFi-GPL-2.0.txt; the component
-  notice is in Cinder-WiFi-NOTICE.txt.
+The included Wi-Fi files and their licenses are:
+
+* Cinder wifi/ integration, router scripts and dhcp.sh: GPL-2.0.
+  License text: Cinder-WiFi-GPL-2.0.txt; component notice:
+  Cinder-WiFi-NOTICE.txt.
 * compat.ko, cfg80211.ko, mtk_wmt_wifi_soc.ko and wlan_mt.ko are built from
   Linux backports 3.17.1 and MediaTek's mt_soc drivers in Sony's GPL kernel
   source release for the NW-A50 series.
@@ -20,9 +23,9 @@ This package includes Cinder Wi-Fi binaries under the following licenses:
 Corresponding source and build information
 ------------------------------------------
 
-Cinder source for v0.4.6-rc3:
-  https://github.com/superwilso/Cinder/tree/v0.4.6-rc3
-  (commit a11a554)
+Cinder's Wi-Fi source, build scripts, patches and license files for v0.4.6-rc3:
+  https://github.com/superwilso/Cinder/tree/v0.4.6-rc3/wifi
+  Cinder commit a11a554; release tag v0.4.6-rc3.
 
 Cinder's Wi-Fi build scripts document the exact upstream versions, SHA-256
 values and patches used for these binaries:
@@ -43,8 +46,7 @@ can be made through the repository's issue tracker:
 If a component's corresponding source is already available at the Cinder or
 Sony URLs above, that location may be used instead of a separate copy.
 
-This package is distributed for noncommercial purposes only. Cinder is not
-affiliated with or endorsed by Sony, and "Walkman" and "SensMe" are Sony
-trademarks. THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OR CONDITION;
-THE DISTRIBUTOR IS NOT LIABLE FOR DAMAGES ARISING OUT OF THESE TERMS OR THE
-USE OR NATURE OF THE SOFTWARE.
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OR CONDITION; THE
+DISTRIBUTOR IS NOT LIABLE FOR DAMAGES ARISING OUT OF THESE TERMS OR THE USE OR
+NATURE OF THE SOFTWARE. Cinder and the Wi-Fi components are not affiliated with
+or endorsed by Sony; "Walkman" and "SensMe" are Sony trademarks.
