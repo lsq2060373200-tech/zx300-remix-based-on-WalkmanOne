@@ -1,0 +1,114 @@
+#!/system/bin/sh
+# Delete-current worker for the ZX300 native player.
+# The HTTP handler starts this only after the delete-enabled gate exists.
+# It switches away first, verifies MediaStore moved, then removes the old
+# file and rescans MTPDB.  Queue re-anchoring is added separately.
+B=/system/xbin/busybox
+BASE=/system/vendor/rockbox-zx300
+ROOT=/contents/ZX300-Remix
+OUT=$ROOT/delstat
+LOG=$ROOT/delete.log
+
+$B mkdir -p "$ROOT" 2>/dev/null || true
+
+status() {
+    printf '%s\n' "$*" > "$OUT.tmp" 2>/dev/null && $B mv -f "$OUT.tmp" "$OUT" 2>/dev/null
+}
+
+current_file() {
+    pid=$($B ps 2>/dev/null | $B awk '/\{MediaStoreServi\}/ {print $1; exit}')
+    test -n "$pid" || return 1
+    for f in /proc/$pid/fd/*; do
+        target=$($B readlink "$f" 2>/dev/null) || continue
+        case "$target" in
+            /contents/MUSIC/*|/contents_ext/MUSIC/*)
+                case "$target" in
+                    *.flac|*.FLAC|*.mp3|*.MP3|*.wav|*.WAV|*.dsf|*.DSF|*.dff|*.DFF|*.aac|*.AAC|*.m4a|*.M4A|*.wma|*.WMA|*.ogg|*.OGG|*.opus|*.OPUS|*.ape|*.APE)
+                        printf '%s\n' "$target"
+                        return 0
+                        ;;
+                esac
+                ;;
+        esac
+    done
+    return 1
+}
+
+keyboard_event() {
+    i=0
+    while test "$i" -lt 32; do
+        name=$(cat /sys/class/input/event$i/device/name 2>/dev/null || true)
+        if test "$name" = "WMPORT"; then
+            printf '/dev/input/event%s\n' "$i"
+            return 0
+        fi
+        i=$((i + 1))
+    done
+    return 1
+}
+
+send_key() {
+    ev=$1
+    code=$2
+    /system/bin/sendevent "$ev" 1 "$code" 1
+    /system/bin/sendevent "$ev" 0 0 0
+    /system/bin/sendevent "$ev" 1 "$code" 0
+    /system/bin/sendevent "$ev" 0 0 0
+}
+
+if test "${1:-}" = "now"; then
+    current_file || { echo NONE; exit 1; }
+    exit 0
+fi
+
+cleanup() {
+    $B rm -rf "$ROOT/.delete.lock" 2>/dev/null || true
+}
+trap cleanup EXIT
+
+if test ! -f "$ROOT/delete-enabled"; then
+    status FAIL not_ready
+    exit 1
+fi
+if test -e /db/MTPDB.dat.scanning1; then
+    status FAIL scanner_busy
+    exit 1
+fi
+
+old=$(current_file) || { status FAIL no_current; exit 1; }
+ev=$(keyboard_event) || { status FAIL no_wmport; exit 1; }
+status RUNNING "$old"
+send_key "$ev" 163
+
+moved=0
+i=0
+while test "$i" -lt 30; do
+    $B usleep 200000
+    next=$(current_file) || true
+    if test -n "$next" && test "$next" != "$old"; then
+        moved=1
+        break
+    fi
+    i=$((i + 1))
+done
+if test "$moved" != 1; then
+    status FAIL no_next
+    exit 1
+fi
+
+case "$old" in
+    /contents/MUSIC/*|/contents_ext/MUSIC/*) ;;
+    *) status FAIL bad_path; exit 1 ;;
+esac
+
+$B rm -f "$old" || { status FAIL unlink; exit 1; }
+status SCANNING "$old"
+
+LD_LIBRARY_PATH=/system/lib:/system/vendor/sony/lib:/lib \
+    "$BASE/network/sony-db-scan" 12 >> "$LOG" 2>&1
+rc=$?
+if test "$rc" -eq 0; then
+    status DONE "$old"
+else
+    status SCAN_FAIL "$old"
+fi
