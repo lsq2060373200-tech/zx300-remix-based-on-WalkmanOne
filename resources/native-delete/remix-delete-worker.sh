@@ -107,7 +107,6 @@ fi
 $B rm -f "$REQ" "$ACK" 2>/dev/null || true
 
 old=$(current_file) || { status FAIL no_current; exit 1; }
-skipre=0
 ev=$(keyboard_event) || { status FAIL no_wmport; exit 1; }
 status RUNNING "$old"
 send_key "$ev" 163
@@ -179,7 +178,6 @@ if test "$moved" != 1; then
         status FAIL no_next_verify
         exit 1
     fi
-    skipre=1
 fi
 
 case "$old" in
@@ -198,35 +196,12 @@ if test "$rc" -ne 0; then
     exit 1
 fi
 
-# Rebuild the All Songs index and ask PlayerWindow's QML controller to
-# re-anchor the queue to the now-playing file.  The controller calls
-# /ack after it has selected the target row.
-now=$(current_file) || { status FAIL no_current_after; exit 1; }
-if test "$skipre" = 1; then
-    status DONE "$old"
-    exit 0
-fi
-status REANCHOR "$now"
-if ! run_reanchor "$now"; then
+# Refresh the local All Songs index for search without re-anchoring the
+# player queue or moving the UI.  The native player remains on its current
+# screen after deletion.
+if ! build_index; then
     status INDEX_FAIL "$old"
     exit 1
 fi
-idx=$($B cut -f1 "$ROOT/reanchor.out")
-title=$($B cut -f2 "$ROOT/reanchor.out")
-case "$idx" in
-    ''|*[!0-9]*) status INDEX_FAIL "$old"; exit 1 ;;
-esac
-tok=$($B date +%s)
-$B rm -f "$ACK"
-$B printf 'RE:%s\t%s\t%s\n' "$tok" "$idx" "$title" > "$REQ.tmp"
-$B mv -f "$REQ.tmp" "$REQ"
-i=0
-while test ! -f "$ACK" && test "$i" -lt 75; do
-    $B usleep 200000
-    i=$((i + 1))
-done
-if test -f "$ACK"; then
-    status DONE "$old"
-else
-    status RE_TIMEOUT "$old"
-fi
+status DONE "$old"
+exit 0
