@@ -92,7 +92,7 @@ fi
 
 cleanup() {
     $B rm -rf "$ROOT/.delete.lock" 2>/dev/null || true
-    $B rm -f "$REQ" "$ACK" "$ROOT/reanchor.out" "$ROOT/reanchor.path" 2>/dev/null || true
+    $B rm -f "$REQ" "$ACK" "$ROOT/reanchor.out" "$ROOT/reanchor.path" "$ROOT/dbdel.path" 2>/dev/null || true
 }
 trap cleanup EXIT
 
@@ -186,13 +186,23 @@ case "$old" in
 esac
 
 $B rm -f "$old" || { status FAIL unlink; exit 1; }
-status SCANNING "$old"
+status DB_DELETING "$old"
 
-LD_LIBRARY_PATH=/system/lib:/system/vendor/sony/lib:/lib \
-    "$BASE/network/sony-db-scan" 12 >> "$LOG" 2>&1
-rc=$?
+# Remove only this track's row from MTPDB instead of rebuilding the whole
+# database.  This keeps the native DB available to the playing player and
+# avoids the "database error" prompt that a full scan triggers.
+$B printf '/db/MTPDB.dat\n%s\n' "$old" > "$ROOT/dbdel.path"
+rc=0
+i=0
+while test "$i" -lt 5; do
+    "$BASE/network/remix-dbdel" >> "$LOG" 2>&1
+    rc=$?
+    test "$rc" -ne 4 && break
+    $B usleep 200000
+    i=$((i + 1))
+done
 if test "$rc" -ne 0; then
-    status SCAN_FAIL "$old"
+    status DB_FAIL "$old"
     exit 1
 fi
 
