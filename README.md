@@ -76,7 +76,7 @@
 | 文件 WebDAV | 索尼主页第二页下方新增“文件共享”图标（文件夹图标正下方最后格）；点击后进入独立文件共享页；页面内可扫描附近 WiFi、输入密码连接，不打开网易云。默认关闭，开启后 WebDAV 根目录为并列的 `INTERNAL/`（本机存储）与 `SDCARD/`（SD 卡）；隐藏设备备份、固件、CFW 等系统目录；关闭页面会停止共享并断开 WiFi。详见 [文件 WebDAV](docs/WEBDAV.md) |
 | 播放 / 音效 | `libzx300_player_bridge.so` 在 `HgrmMediaPlayerApp` 内接管库存 PlayerService/SoundService；音效页使用库存 `EffectCtrlDmp` 的 DSEE HX Custom、Dynamic Normalizer、EQ10Band、DC Phase、Vinyl、直接源（Source Direct）；直接源计入网易云独立音效配置，开启时绕过全部 DSP，其他音效开关会关闭直接源；当前为 VPT-free。`network/cloud-player` 是 bridge 协议 helper；旧 C PCM 播放器（`cloud-player.pcm`）与 R25.7 本地 DSEE 回退源码已移除 |
 | 曲库刷新 | `sony-db-scan` 在线刷新 Sony MediaStore 曲库，不重启服务框架 |
-| USB 大容量存储 | 进入 Sony USB 大容量存储模式时，自动把 SD 卡从 `/contents_ext` 释放并以 LUN1 和内部存储（LUN0）一起导出；退出模式后清空 LUN1 并重新挂载 SD 卡。导出期间播放器无法访问 SD 卡，退出后自动恢复。 |
+| USB 大容量存储 | 进入 Sony USB 大容量存储模式时，自动把 SD 卡从 `/contents_ext` 释放并以 LUN1 和内部存储（LUN0）一起导出；退出模式后清空 LUN1，由系统重新挂载 SD 卡。导出期间播放器无法访问 SD 卡，退出后自动恢复。 |
 | 网络 | WiFi 管理（WiFi 模块与 `/data/wifi-zx300`，QML 可扫描/连接/忘记网络）；WiFi 组件二进制不提交仓库，发布包按 [WiFi 许可方案](docs/WIFI_LICENSE.md) 附带 GPL-2.0、第三方通知和源码提供说明；休眠后网关检查失败会自动复位芯片并重连已保存网络 |
 | AstraPod | **不在本 fork 当前参考配置中**；AstraPod/Rockbox 的上游源码、补丁和旧构建资料仍保留，但当前 B 路线不构建、不运行、不验证 |
 

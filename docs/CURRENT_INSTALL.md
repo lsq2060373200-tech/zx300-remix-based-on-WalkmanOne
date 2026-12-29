@@ -51,7 +51,7 @@
 | `/system/vendor/rockbox-zx300/hgrm-bridge-launch.sh` | `tools/hgrm_bridge_launch_remix_probe.sh` |
 | `/system/vendor/rockbox-zx300/libremix_qml_probe.so` | `resources/remix-qml-probe/libremix_qml_probe.so` |
 | `/system/vendor/rockbox-zx300/remix-boot.sh` | `tools/remix_boot.sh`（含开机清理网易云封面/歌词/数字元数据/孤儿临时图缓存/`stream-*` 临时播放文件；保留 `cloud/offline` 离线索引；启动 USB-SD 切换 watcher） |
-| `/system/vendor/rockbox-zx300/network/remix-usb-sd.sh` | `tools/remix_usb_sd.sh`；USB 大容量存储模式导出内部存储 LUN0 时释放 `/contents_ext` 到 LUN1，退出模式后清空 LUN1 并重挂 SD 卡 |
+| `/system/vendor/rockbox-zx300/network/remix-usb-sd.sh` | `tools/remix_usb_sd.sh`；USB 大容量存储模式导出内部存储 LUN0 时释放 `/contents_ext` 到 LUN1，退出模式后清空 LUN1，由原厂存储服务重挂 SD 卡 |
 | `/system/vendor/rockbox-zx300/sony-cloud-entry.sh` | `tools/zx300_sony_cloud_entry.sh` |
 | `/system/vendor/rockbox-zx300/sony-handoff.sh` | `tools/zx300_sony_handoff.sh` |
 | `/system/vendor/rockbox-zx300/network/wifictl.sh` | `tools/pan/wifictl.sh` |
