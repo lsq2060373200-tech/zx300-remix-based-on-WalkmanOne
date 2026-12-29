@@ -974,7 +974,6 @@ static int stock_write_cache() {
     if (!root || !root->container) return -2;
     std::vector<uint32_t> entries;
     stock_collect_entries(root->container, entries);
-    if (entries.empty()) return -3;
     const char *final_path = "/cache/MusicPlayerNode.json";
     const char *tmp_path = "/cache/MusicPlayerNode.json.remix.tmp";
     FILE *f = fopen(tmp_path, "w");
@@ -1078,7 +1077,13 @@ static int stock_tree_remove(uint32_t *id_out) {
     std::vector<int> path;
     StockNode20 *root = stock_root_node(stock.get());
     if (!root) return -8;
-    if (root->id != current) {
+    std::vector<uint32_t> remaining;
+    if (root->container) stock_collect_entries(root->container, remaining);
+    if (remaining.empty()) {
+        current = 0;
+        *reinterpret_cast<uint32_t *>(reinterpret_cast<char *>(stock.get()) + 0x18) = 0;
+        path.clear();
+    } else if (root->id != current) {
         path.clear();
         if (!root->container || !stock_build_path(root->container, current, path)) return -9;
     }

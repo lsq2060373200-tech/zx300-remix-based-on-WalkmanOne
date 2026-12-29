@@ -73,6 +73,13 @@ build_index() {
     "$BASE/network/remix-local-index" /db/MTPDB.dat "$ROOT/library.json" >> "$LOG" 2>&1
 }
 
+library_count() {
+    out=$("$BASE/network/remix-local-index" /db/MTPDB.dat /tmp/remix-count.json 2>&1)
+    count=$(printf '%s\n' "$out" | $B sed -n 's/.*: \([0-9][0-9]*\) tracks.*/\1/p' | $B tail -1)
+    $B rm -f /tmp/remix-count.json 2>/dev/null || true
+    printf '%s\n' "$count"
+}
+
 sync_queue_ui() {
     $B mkdir -p /tmp/zx300-qml-ipc 2>/dev/null || return 1
     $B chmod 777 /tmp/zx300-qml-ipc 2>/dev/null || true
@@ -92,6 +99,28 @@ sync_queue_ui() {
         *QUEUE_SYNC\ OK*) return 0 ;;
     esac
     echo "queue sync failed: $r" >> "$LOG"
+    return 1
+}
+
+home_queue_ui() {
+    $B mkdir -p /tmp/zx300-qml-ipc 2>/dev/null || return 1
+    $B chmod 777 /tmp/zx300-qml-ipc 2>/dev/null || true
+    $B rm -f /tmp/js /tmp/zx300-qml-ipc/trigger /tmp/zx300-qml-ipc/result /tmp/zx300-qml-ipc/result.part 2>/dev/null || true
+    $B cp "$BASE/network/remix-queue-home.js" /tmp/js || return 1
+    $B chmod 644 /tmp/js || return 1
+    $B sync 2>/dev/null || true
+    : > /tmp/zx300-qml-ipc/trigger || return 1
+    i=0
+    while test ! -s /tmp/zx300-qml-ipc/result && test "$i" -lt 30; do
+        $B usleep 100000
+        i=$((i + 1))
+    done
+    r=$($B cat /tmp/zx300-qml-ipc/result 2>/dev/null)
+    $B rm -f /tmp/js 2>/dev/null || true
+    case "$r" in
+        *HOME_OK*) return 0 ;;
+    esac
+    echo "home ui failed: $r" >> "$LOG"
     return 1
 }
 
@@ -128,6 +157,7 @@ esac
 
 send_key "$ev" 163
 
+solo=0
 moved=0
 i=0
 while test "$i" -lt 30; do
@@ -140,8 +170,19 @@ while test "$i" -lt 30; do
     i=$((i + 1))
 done
 if test "$moved" != 1; then
-    status FAIL no_next
-    exit 1
+    # A queue with no successor is only valid when the whole local library
+    # consists of this one song.  Remove it and leave the queue empty; the
+    # native UI will show its no-music state.
+    libcount=$(library_count)
+    if test "$libcount" != 1; then
+        echo "no next and library_count=$libcount" >> "$LOG"
+        status FAIL no_next
+        exit 1
+    fi
+    solo=1
+    bridge PAUSE 1 >/dev/null 2>&1 || true
+    $B usleep 500000
+    echo "library has only one track; removing it without a next track" >> "$LOG"
 fi
 
 case "$old" in
@@ -190,6 +231,10 @@ esac
 # direct signal call, not a navigation or a queue rebuild.
 $B usleep 200000
 sync_queue_ui || true
+if test "$solo" = 1; then
+    $B usleep 200000
+    home_queue_ui || true
+fi
 $B usleep 200000
 status DONE "$old"
 exit 0
