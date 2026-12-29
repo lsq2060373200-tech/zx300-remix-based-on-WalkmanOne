@@ -1,4 +1,4 @@
-﻿// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MIT
 // In-process PlayerService bridge for HgrmMediaPlayerApp.
 //
 // It does not replace the stock PlayEventListener. It only observes the stock
@@ -26,9 +26,13 @@
 #include <sys/socket.h>
 #include <sys/stat.h>
 #include <sys/time.h>
+#include <cstdint>
+#include <cstdio>
+#include <sys/stat.h>
 #include <sys/un.h>
 #include <thread>
 #include <unistd.h>
+#include <vector>
 
 namespace pl = pst::playservice;
 namespace ps = pst::services::playerservice;
@@ -63,6 +67,8 @@ static std::atomic<int> g_total{-1};
 static std::atomic<unsigned> g_state{0};
 static std::atomic<int> g_stock_cur{-1};
 static std::atomic<int> g_stock_total{-1};
+static std::atomic<unsigned int> g_stock_mark_id{0};
+static std::atomic<bool> g_stock_mark_valid{false};
 static std::atomic<long> g_callbacks{0};
 static thread_local bool g_bridge_call = false;
 static std::atomic<bool> g_fx_http_started{false};
@@ -712,6 +718,398 @@ static int build_cloud_sequence(const char *path) {
     return 0;
 }
 
+// The stock app's low-level queue is a NodeTrackSequence<UriInfo> (the same
+// concrete sequence type used above). Keep the low-level queue in sync when
+// the worker removes the just-deleted track; the high-level app model sees the
+// sequence's callback update, not an All Songs rebuild.
+struct OpaqueNode {
+    unsigned char bytes[32];
+};
+
+static void *node_sequence_vtable() {
+    static std::mutex m;
+    static void *cached = nullptr;
+    std::lock_guard<std::mutex> lk(m);
+    if (cached) return cached;
+    const std::string uri = "/contents/MUSIC/zx300-queue-probe.flac";
+    const int fmt = psu::psk::FileUtil::GetFormatFromFilename(uri);
+    std::string json = "{\"uri\":\"/\",\"format\":-1,\"children\":[{\"uri\":\"";
+    json += json_escape(uri);
+    json += "\",\"format\":";
+    json += std::to_string(fmt);
+    json += "}]}";
+    psu::NodeJsonUtil<psu::UriInfo, psu::UriInfoPolicy> util;
+    auto node = util.ConvJsonStringToNode(json);
+    if (!node) return nullptr;
+    auto nts = std::make_shared<psu::NodeTrackSequence<psu::UriInfo>>(
+        std::move(node), 0,
+        std::function<void(psu::UpdateReason, int)>([](psu::UpdateReason, int) {}));
+    cached = *reinterpret_cast<void **>(nts.get());
+    return cached;
+}
+
+static bool stock_is_node_sequence(void *seq) {
+    if (!seq) return false;
+    void *ref = node_sequence_vtable();
+    if (!ref) return false;
+    return *reinterpret_cast<void **>(seq) == ref;
+}
+
+static std::shared_ptr<pl::TrackSequence> stock_sequence_copy() {
+    std::lock_guard<std::mutex> lk(g_lock);
+    return g_stock_seq;
+}
+
+static bool remove_node_id(psu::Node<psu::UriInfo>& node, unsigned int target) {
+    auto *vec = *reinterpret_cast<std::vector<OpaqueNode> **>(&node);
+    if (!vec) return false;
+    for (size_t i = 0; i < vec->size(); ++i) {
+        OpaqueNode &child = (*vec)[i];
+        unsigned int cid = 0;
+        std::memcpy(&cid, child.bytes + 0xc, sizeof(cid));
+        if (cid == target) {
+            vec->erase(vec->begin() + static_cast<std::ptrdiff_t>(i));
+            // A subtree may have shifted in the vector. Re-link its parent
+            // pointers; the leaf case is a no-op for the tracks themselves.
+            for (size_t j = i; j < vec->size(); ++j) {
+                auto *cn = reinterpret_cast<psu::Node<psu::UriInfo> *>((*vec)[j].bytes);
+                cn->ConnectToParent(&node);
+            }
+            return true;
+        }
+        auto *cn = reinterpret_cast<psu::Node<psu::UriInfo> *>(child.bytes);
+        if (remove_node_id(*cn, target)) return true;
+    }
+    return false;
+}
+
+static int stock_mark_now(unsigned int *id_out) {
+    if (g_cloud.load()) return -1;
+    auto stock = stock_sequence_copy();
+    if (!stock || !stock_is_node_sequence(stock.get())) return -2;
+    psu::NodeTrackSequence<psu::UriInfo> *nts =
+        reinterpret_cast<psu::NodeTrackSequence<psu::UriInfo> *>(stock.get());
+    unsigned int id = 0;
+    nts->GetCurrentIndexes(nullptr, nullptr, &id);
+    if (!id) return -3;
+    g_stock_mark_id.store(id);
+    g_stock_mark_valid.store(true);
+    *id_out = id;
+    return 0;
+}
+
+static int stock_remove_marked(unsigned int *id_out, int *item_out) {
+    if (g_cloud.load()) return -1;
+    if (!g_stock_mark_valid.load()) return -2;
+    unsigned int target = g_stock_mark_id.load();
+    auto stock = stock_sequence_copy();
+    if (!stock || !stock_is_node_sequence(stock.get())) return -3;
+    psu::NodeTrackSequence<psu::UriInfo> *nts =
+        reinterpret_cast<psu::NodeTrackSequence<psu::UriInfo> *>(stock.get());
+    bool removed = false;
+    int rc = nts->EditNode(std::function<int(psu::Node<psu::UriInfo>&, int)>(
+        [target, &removed](psu::Node<psu::UriInfo>& root, int) {
+            removed = remove_node_id(root, target);
+            return removed ? 0 : 1;
+        }));
+    if (!removed) return rc ? -4 : -5;
+    g_stock_mark_valid.store(false);
+    int item = -1;
+    unsigned int id = 0;
+    nts->GetCurrentIndexes(&item, nullptr, &id);
+    if (item_out) *item_out = item;
+    if (id_out) *id_out = id;
+    return 0;
+}
+
+static void stock_info_reply(int fd) {
+    auto stock = stock_sequence_copy();
+    void *seq = stock.get();
+    bool match = stock_is_node_sequence(seq);
+    int item = -1;
+    unsigned int id = 0;
+    if (match) {
+        psu::NodeTrackSequence<psu::UriInfo> *nts =
+            reinterpret_cast<psu::NodeTrackSequence<psu::UriInfo> *>(seq);
+        nts->GetCurrentIndexes(&item, nullptr, &id);
+    }
+    reply(fd,
+          "OK stock=%p vt=%p ref=%p match=%d cur=%d total=%d item=%d id=%u cloud=%d mark=%u valid=%d\n",
+          seq, seq ? *reinterpret_cast<void **>(seq) : nullptr,
+          node_sequence_vtable(), match ? 1 : 0, g_cur.load(), g_total.load(), item, id,
+          g_cloud.load() ? 1 : 0, g_stock_mark_id.load(), g_stock_mark_valid.load() ? 1 : 0);
+}
+
+// Stock ZX300/Walkman One uses NodeTrackSequence<EntryId>, a different
+// instantiation from the UriInfo sequence in libPlayerServiceClientUtil.
+// Node<EntryId> is 20 bytes (+0 child container, +4 index, +8 parent,
+// +0xc id, +0x10 ContentsDBEntryId). Containers hold a vector of these
+// nodes plus a vector of 12-byte virtual-position entries whose first word
+// is the node index. The stock EditNode callback is the object at +0x38,
+// published at sequence+0x48.
+struct StockNode20 {
+    void *container;
+    uint32_t index;
+    void *parent;
+    uint32_t id;
+    uint32_t entry;
+};
+struct StockMap12 {
+    uint32_t node_index;
+    uint32_t node_index2;
+    uint32_t position;
+};
+static_assert(sizeof(StockNode20) == 20, "stock Node<EntryId> must be 20 bytes");
+static_assert(sizeof(StockMap12) == 12, "stock position map must be 12 bytes");
+
+static std::vector<StockNode20> *stock_node_vec(void *container) {
+    return container ? reinterpret_cast<std::vector<StockNode20> *>(container) : nullptr;
+}
+
+static std::vector<StockMap12> *stock_map_vec(void *container) {
+    return container ? reinterpret_cast<std::vector<StockMap12> *>(
+                           reinterpret_cast<char *>(container) + 0xc)
+                     : nullptr;
+}
+
+static StockNode20 *stock_root_node(pl::TrackSequence *stock) {
+    if (!stock) return nullptr;
+    return *reinterpret_cast<StockNode20 **>(reinterpret_cast<char *>(stock) + 8);
+}
+
+static StockNode20 *stock_find_node_in_container(void *container, uint32_t target) {
+    std::vector<StockNode20> *nodes = stock_node_vec(container);
+    if (!nodes) return nullptr;
+    for (StockNode20 &n : *nodes) {
+        if (n.id == target) return &n;
+        if (n.container) {
+            StockNode20 *found = stock_find_node_in_container(n.container, target);
+            if (found) return found;
+        }
+    }
+    return nullptr;
+}
+
+static StockNode20 *stock_find_node(pl::TrackSequence *stock, uint32_t target) {
+    StockNode20 *root = stock_root_node(stock);
+    if (!root) return nullptr;
+    if (root->id == target) return root;
+    return root->container ? stock_find_node_in_container(root->container, target) : nullptr;
+}
+
+static bool stock_build_path(void *container, uint32_t target, std::vector<int> &path) {
+    std::vector<StockNode20> *nodes = stock_node_vec(container);
+    if (!nodes) return false;
+    std::vector<StockMap12> *map = stock_map_vec(container);
+    if (map && !map->empty()) {
+        for (size_t i = 0; i < map->size(); ++i) {
+            uint32_t physical = (*map)[i].node_index;
+            if (physical >= nodes->size()) continue;
+            StockNode20 &n = (*nodes)[physical];
+            path.push_back(static_cast<int>(i));
+            if (n.id == target) return true;
+            if (n.container && stock_build_path(n.container, target, path)) return true;
+            path.pop_back();
+        }
+    } else {
+        for (size_t i = 0; i < nodes->size(); ++i) {
+            StockNode20 &n = (*nodes)[i];
+            path.push_back(static_cast<int>(i));
+            if (n.id == target) return true;
+            if (n.container && stock_build_path(n.container, target, path)) return true;
+            path.pop_back();
+        }
+    }
+    return false;
+}
+
+static void stock_collect_entries(void *container, std::vector<uint32_t> &out) {
+    std::vector<StockNode20> *nodes = stock_node_vec(container);
+    if (!nodes) return;
+    std::vector<StockMap12> *map = stock_map_vec(container);
+    if (map && !map->empty()) {
+        for (size_t i = 0; i < map->size(); ++i) {
+            uint32_t physical = (*map)[i].node_index;
+            if (physical >= nodes->size()) continue;
+            StockNode20 &n = (*nodes)[physical];
+            if (n.container) stock_collect_entries(n.container, out);
+            else out.push_back(n.entry);
+        }
+    } else {
+        for (StockNode20 &n : *nodes) {
+            if (n.container) stock_collect_entries(n.container, out);
+            else out.push_back(n.entry);
+        }
+    }
+}
+
+static int stock_write_cache() {
+    std::shared_ptr<pl::TrackSequence> stock = stock_sequence_copy();
+    if (!stock) return -1;
+    std::recursive_mutex *mutex =
+        reinterpret_cast<std::recursive_mutex *>(reinterpret_cast<char *>(stock.get()) + 0x1c);
+    std::lock_guard<std::recursive_mutex> lk(*mutex);
+    StockNode20 *root = stock_root_node(stock.get());
+    if (!root || !root->container) return -2;
+    std::vector<uint32_t> entries;
+    stock_collect_entries(root->container, entries);
+    if (entries.empty()) return -3;
+    const char *final_path = "/cache/MusicPlayerNode.json";
+    const char *tmp_path = "/cache/MusicPlayerNode.json.remix.tmp";
+    FILE *f = fopen(tmp_path, "w");
+    if (!f) return -4;
+    fprintf(f, "{\n \"children\": [\n  {\n   \"children\": [\n");
+    for (size_t i = 0; i < entries.size(); ++i) {
+        fprintf(f, "%s    {\n     \"id\": %u\n    }", i ? ",\n" : "", entries[i]);
+    }
+    fprintf(f, "\n   ],\n   \"id\": 0\n  }\n ],\n \"id\": 0\n}\n");
+    fflush(f);
+    fsync(fileno(f));
+    if (fclose(f) != 0) {
+        remove(tmp_path);
+        return -5;
+    }
+    chown(tmp_path, 100, 100);
+    chmod(tmp_path, 0600);
+    if (rename(tmp_path, final_path) != 0) {
+        remove(tmp_path);
+        return -6;
+    }
+    return 0;
+}
+
+static int stock_tree_mark(uint32_t *id_out) {
+    if (g_cloud.load()) return -1;
+    std::shared_ptr<pl::TrackSequence> stock = stock_sequence_copy();
+    if (!stock) return -2;
+    std::recursive_mutex *mutex =
+        reinterpret_cast<std::recursive_mutex *>(reinterpret_cast<char *>(stock.get()) + 0x1c);
+    std::lock_guard<std::recursive_mutex> lk(*mutex);
+    uint32_t id = *reinterpret_cast<uint32_t *>(reinterpret_cast<char *>(stock.get()) + 0x18);
+    if (!id) return -3;
+    g_stock_mark_id.store(id);
+    g_stock_mark_valid.store(true);
+    *id_out = id;
+    return 0;
+}
+
+static int stock_tree_remove(uint32_t *id_out) {
+    if (g_cloud.load()) return -1;
+    if (!g_stock_mark_valid.load()) return -2;
+    uint32_t target = g_stock_mark_id.load();
+    std::shared_ptr<pl::TrackSequence> stock = stock_sequence_copy();
+    if (!stock) return -3;
+    std::recursive_mutex *mutex =
+        reinterpret_cast<std::recursive_mutex *>(reinterpret_cast<char *>(stock.get()) + 0x1c);
+    std::lock_guard<std::recursive_mutex> lk(*mutex);
+    StockNode20 *node = stock_find_node(stock.get(), target);
+    if (!node) return -4;
+    if (!node->parent) return -5;
+    StockNode20 *parent = reinterpret_cast<StockNode20 *>(node->parent);
+    void *container = parent->container;
+    std::vector<StockNode20> *nodes = stock_node_vec(container);
+    std::vector<StockMap12> *map = stock_map_vec(container);
+    if (!nodes || !map) return -6;
+    int physical = -1;
+    for (size_t i = 0; i < nodes->size(); ++i) {
+        if (&(*nodes)[i] == node) {
+            physical = static_cast<int>(i);
+            break;
+        }
+    }
+    if (physical < 0) return -7;
+
+    // Remove every virtual-position entry that pointed at this physical node.
+    for (size_t i = map->size(); i-- > 0;) {
+        if ((*map)[i].node_index == static_cast<uint32_t>(physical)) {
+            map->erase(map->begin() + static_cast<std::ptrdiff_t>(i));
+        }
+    }
+    for (size_t i = 0; i < map->size(); ++i) {
+        StockMap12 &e = (*map)[i];
+        if (e.node_index > static_cast<uint32_t>(physical)) --e.node_index;
+        if (e.node_index2 > static_cast<uint32_t>(physical)) --e.node_index2;
+        e.position = static_cast<uint32_t>(i);
+    }
+    nodes->erase(nodes->begin() + physical);
+    for (size_t i = 0; i < nodes->size(); ++i) {
+        (*nodes)[i].index = static_cast<uint32_t>(i);
+    }
+
+    uint32_t current =
+        *reinterpret_cast<uint32_t *>(reinterpret_cast<char *>(stock.get()) + 0x18);
+    std::vector<int> path;
+    StockNode20 *root = stock_root_node(stock.get());
+    if (!root) return -8;
+    if (root->id != current) {
+        path.clear();
+        if (!root->container || !stock_build_path(root->container, current, path)) return -9;
+    }
+    std::vector<int> *pathvec =
+        reinterpret_cast<std::vector<int> *>(reinterpret_cast<char *>(stock.get()) + 0xc);
+    pathvec->assign(path.begin(), path.end());
+
+    int cache_rc = stock_write_cache();
+    if (cache_rc != 0) logline("stock cache write rc=%d", cache_rc);
+
+    // This is the TrackSequence constructor's UpdateReason callback. The
+    // reference EditNode calls vtable slot +0x18 on the callback at +0x48.
+    void *callback = *reinterpret_cast<void **>(reinterpret_cast<char *>(stock.get()) + 0x48);
+    if (callback) {
+        void **vt = *reinterpret_cast<void ***>(callback);
+        if (vt && vt[6]) {
+            using CallbackFn = void (*)(void *, int *, int *);
+            CallbackFn fn = reinterpret_cast<CallbackFn>(vt[6]);
+            int reason = 0;
+            int value = 0;
+            fn(callback, &reason, &value);
+        }
+    }
+    g_stock_mark_valid.store(false);
+    if (id_out) *id_out = current;
+    return 0;
+}
+
+static int stock_notify_reason(int reason, int value) {
+    if (g_cloud.load()) return -1;
+    std::shared_ptr<pl::TrackSequence> stock = stock_sequence_copy();
+    if (!stock) return -2;
+    std::recursive_mutex *mutex =
+        reinterpret_cast<std::recursive_mutex *>(reinterpret_cast<char *>(stock.get()) + 0x1c);
+    std::lock_guard<std::recursive_mutex> lk(*mutex);
+    void *callback = *reinterpret_cast<void **>(reinterpret_cast<char *>(stock.get()) + 0x48);
+    if (!callback) return -3;
+    void **vt = *reinterpret_cast<void ***>(callback);
+    if (!vt || !vt[6]) return -4;
+    using CallbackFn = void (*)(void *, int *, int *);
+    int r = reason;
+    int v = value;
+    reinterpret_cast<CallbackFn>(vt[6])(callback, &r, &v);
+    return 0;
+}
+
+static void stock_tree_info_reply(int fd) {
+    std::shared_ptr<pl::TrackSequence> stock = stock_sequence_copy();
+    if (!stock) {
+        reply(fd, "ERR no_stock\n");
+        return;
+    }
+    std::recursive_mutex *mutex =
+        reinterpret_cast<std::recursive_mutex *>(reinterpret_cast<char *>(stock.get()) + 0x1c);
+    std::lock_guard<std::recursive_mutex> lk(*mutex);
+    StockNode20 *root = stock_root_node(stock.get());
+    uint32_t id = *reinterpret_cast<uint32_t *>(reinterpret_cast<char *>(stock.get()) + 0x18);
+    std::vector<int> *path =
+        reinterpret_cast<std::vector<int> *>(reinterpret_cast<char *>(stock.get()) + 0xc);
+    void *cb = *reinterpret_cast<void **>(reinterpret_cast<char *>(stock.get()) + 0x48);
+    reply(fd, "OK stock=%p vt=%p root=%p id=%u path=%d path0=%d path1=%d cb=%p mark=%u valid=%d\n",
+          stock.get(), *reinterpret_cast<void **>(stock.get()), root, id,
+          path ? static_cast<int>(path->size()) : -1,
+          path && path->size() > 0 ? (*path)[0] : -1,
+          path && path->size() > 1 ? (*path)[1] : -1, cb, g_stock_mark_id.load(),
+          g_stock_mark_valid.load() ? 1 : 0);
+}
+
 static int take_over(const char *path) {
     std::lock_guard<std::mutex> op(g_op);
     void *target = g_target.load();
@@ -1073,6 +1471,35 @@ extern "C" void handle_bridge_command(int fd, const char *cmd) {
     if (!strncmp(cmd, "VOLUME ", 7)) {
         int rc = cloud_volume(atoi(cmd + 7));
         reply(fd, rc == 0 ? "OK\n" : "ERR volume=%d\n", rc);
+        return;
+    }
+    if (!strcmp(cmd, "STOCKINFO")) {
+        stock_tree_info_reply(fd);
+        return;
+    }
+    if (!strcmp(cmd, "STOCKMARK")) {
+        uint32_t id = 0;
+        int rc = stock_tree_mark(&id);
+        reply(fd, rc == 0 ? "OK id=%u\n" : "ERR stockmark=%d\n", rc == 0 ? id : (uint32_t)rc);
+        return;
+    }
+    if (!strcmp(cmd, "STOCKREMOVE")) {
+        uint32_t id = 0;
+        int rc = stock_tree_remove(&id);
+        reply(fd, rc == 0 ? "OK id=%u\n" : "ERR stockremove=%d\n",
+              rc == 0 ? id : (uint32_t)rc);
+        return;
+    }
+    if (!strncmp(cmd, "STOCKNOTIFY ", 12)) {
+        int reason = 0, value = 0;
+        sscanf(cmd + 12, "%d %d", &reason, &value);
+        int rc = stock_notify_reason(reason, value);
+        reply(fd, rc == 0 ? "OK\n" : "ERR stocknotify=%d\n", rc);
+        return;
+    }
+    if (!strcmp(cmd, "STOCKCACHE")) {
+        int rc = stock_write_cache();
+        reply(fd, rc == 0 ? "OK\n" : "ERR stockcache=%d\n", rc);
         return;
     }
     reply(fd, "ERR unknown\n");
