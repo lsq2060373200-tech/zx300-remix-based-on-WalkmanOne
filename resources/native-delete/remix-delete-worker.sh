@@ -85,6 +85,28 @@ run_reanchor() {
     resolve_target "$1"
 }
 
+install_queue_cover() {
+    $B mkdir -p /tmp/zx300-qml-ipc 2>/dev/null || true
+    $B chmod 777 /tmp/zx300-qml-ipc 2>/dev/null || true
+    $B rm -f /tmp/js /tmp/zx300-qml-ipc/trigger /tmp/zx300-qml-ipc/result /tmp/zx300-qml-ipc/result.part 2>/dev/null || true
+    $B cp "$BASE/network/remix-queue-cover.js" /tmp/js || return 1
+    $B chmod 644 /tmp/js
+    $B sync 2>/dev/null || true
+    : > /tmp/zx300-qml-ipc/trigger || return 1
+    i=0
+    while test ! -s /tmp/zx300-qml-ipc/result && test "$i" -lt 30; do
+        $B usleep 100000
+        i=$((i + 1))
+    done
+    r=$($B cat /tmp/zx300-qml-ipc/result 2>/dev/null)
+    $B rm -f /tmp/js 2>/dev/null || true
+    case "$r" in
+        *QUEUECOVER\ OK*) return 0 ;;
+    esac
+    echo "queue cover failed: $r" >> "$LOG"
+    return 1
+}
+
 if test "${1:-}" = "now"; then
     current_file || { echo NONE; exit 1; }
     exit 0
@@ -107,6 +129,7 @@ fi
 $B rm -f "$REQ" "$ACK" 2>/dev/null || true
 
 old=$(current_file) || { status FAIL no_current; exit 1; }
+skipre=0
 ev=$(keyboard_event) || { status FAIL no_wmport; exit 1; }
 status RUNNING "$old"
 send_key "$ev" 163
@@ -123,8 +146,11 @@ while test "$i" -lt 30; do
     i=$((i + 1))
 done
 if test "$moved" != 1; then
-    # Queue is a single track or at its boundary.  Re-anchor to the
-    # next All Songs row before deleting, then verify MediaStore moved.
+    # Queue is a single track or at its boundary.  Cover the upcoming
+    # All Songs navigation before re-anchoring to the next All Songs row.
+    status REANCHOR "$old"
+    install_queue_cover || true
+    $B usleep 300000
     status SEEK_NEXT "$old"
     if ! build_index; then
         status INDEX_FAIL "$old"
@@ -178,6 +204,7 @@ if test "$moved" != 1; then
         status FAIL no_next_verify
         exit 1
     fi
+    skipre=1
 fi
 
 case "$old" in
@@ -186,6 +213,7 @@ case "$old" in
 esac
 
 $B rm -f "$old" || { status FAIL unlink; exit 1; }
+"$BASE/network/remix-clean-lyrics.sh" "$old" >> "$LOG" 2>&1 || true
 status DB_DELETING "$old"
 
 # Remove only this track's row from MTPDB instead of rebuilding the whole
@@ -206,12 +234,50 @@ if test "$rc" -ne 0; then
     exit 1
 fi
 
-# Refresh the local All Songs index for search without re-anchoring the
-# player queue or moving the UI.  The native player remains on its current
-# screen after deletion.
+# Refresh the local All Songs index for search.  The native DB row is
+# already gone; the player can see it without a full scan.
 if ! build_index; then
     status INDEX_FAIL "$old"
     exit 1
 fi
-status DONE "$old"
+if test "$skipre" = 1; then
+    status DONE "$old"
+    exit 0
+fi
+
+# Re-anchor the playback queue to the now-playing file.  The All Songs
+# navigation is covered by a QML ShaderEffectSource overlay (injected
+# through the existing QML probe) so the user stays on the player page.
+now=$(current_file) || { status FAIL no_current_after; exit 1; }
+status REANCHOR "$now"
+if ! install_queue_cover; then
+    # Never fall back to a visible All Songs jump.
+    echo "skip queue refresh: cover unavailable" >> "$LOG"
+    status DONE "$old"
+    exit 0
+fi
+$B usleep 300000
+if ! run_reanchor "$now"; then
+    status INDEX_FAIL "$old"
+    exit 1
+fi
+idx=$($B cut -f1 "$ROOT/reanchor.out")
+title=$($B cut -f2 "$ROOT/reanchor.out")
+case "$idx" in
+    ''|*[!0-9]*) status INDEX_FAIL "$old"; exit 1 ;;
+esac
+tok=$($B date +%s)
+$B rm -f "$ACK"
+$B printf 'RE:%s\t%s\t%s\n' "$tok" "$idx" "$title" > "$REQ.tmp"
+$B mv -f "$REQ.tmp" "$REQ"
+i=0
+while test ! -f "$ACK" && test "$i" -lt 75; do
+    $B usleep 200000
+    i=$((i + 1))
+done
+if test -f "$ACK"; then
+    status DONE "$old"
+else
+    status RE_TIMEOUT "$old"
+fi
 exit 0

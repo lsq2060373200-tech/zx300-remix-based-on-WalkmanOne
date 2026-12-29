@@ -27,6 +27,10 @@ const SQL_TRACK: &[u8] =
 const SQL_TYPE: &[u8] = b"SELECT object_type FROM object_body WHERE object_id=?\0";
 const SQL_DEL_TAG: &[u8] = b"DELETE FROM tagging WHERE object_id=?\0";
 const SQL_DEL_BODY: &[u8] = b"DELETE FROM object_body WHERE object_id=?\0";
+const SQL_IMAGE_IDS: &[u8] =
+    b"SELECT othumb_id, mthumb_id FROM object_body WHERE object_id=?\0";
+const SQL_DEL_IMAGE: &[u8] =
+    b"DELETE FROM images WHERE id=? AND NOT EXISTS (SELECT 1 FROM object_body o WHERE o.othumb_id=? OR o.mthumb_id=?)\0";
 
 const SQLITE_ROW: i32 = 100;
 const SQLITE_DONE: i32 = 101;
@@ -144,6 +148,22 @@ fn rollback_close(db: *mut c_void) {
         sqlite3_exec(db, b"ROLLBACK\0".as_ptr(), core::ptr::null_mut(), core::ptr::null_mut(), core::ptr::null_mut());
         sqlite3_close(db);
     }
+}
+
+unsafe fn delete_image_if_orphan(db: *mut c_void, image: i64) -> bool {
+    if image <= 0 {
+        return true;
+    }
+    let mut st: *mut c_void = core::ptr::null_mut();
+    if sqlite3_prepare_v2(db, SQL_DEL_IMAGE.as_ptr(), -1, &mut st, core::ptr::null_mut()) != 0 {
+        return false;
+    }
+    sqlite3_bind_int64(st, 1, image);
+    sqlite3_bind_int64(st, 2, image);
+    sqlite3_bind_int64(st, 3, image);
+    let ok = sqlite3_step(st) == SQLITE_DONE;
+    sqlite3_finalize(st);
+    ok
 }
 
 #[no_mangle]
@@ -278,6 +298,24 @@ pub extern "C" fn _start() -> ! {
             fail(b"remix-dbdel: not a media object", 3);
         }
 
+        let thumb1: i64;
+        let thumb2: i64;
+        let mut img_st: *mut c_void = core::ptr::null_mut();
+        if sqlite3_prepare_v2(db, SQL_IMAGE_IDS.as_ptr(), -1, &mut img_st, core::ptr::null_mut()) != 0 {
+            rollback_close(db);
+            fail(b"remix-dbdel: image query failed", 4);
+        }
+        sqlite3_bind_int64(img_st, 1, oid);
+        if sqlite3_step(img_st) == SQLITE_ROW {
+            thumb1 = sqlite3_column_int64(img_st, 0);
+            thumb2 = sqlite3_column_int64(img_st, 1);
+        } else {
+            sqlite3_finalize(img_st);
+            rollback_close(db);
+            fail(b"remix-dbdel: image query failed", 4);
+        }
+        sqlite3_finalize(img_st);
+
         let mut st: *mut c_void = core::ptr::null_mut();
         if sqlite3_prepare_v2(db, SQL_DEL_TAG.as_ptr(), -1, &mut st, core::ptr::null_mut()) != 0 {
             rollback_close(db);
@@ -302,6 +340,11 @@ pub extern "C" fn _start() -> ! {
             fail(b"remix-dbdel: delete failed", 4);
         }
         sqlite3_finalize(st);
+
+        if !delete_image_if_orphan(db, thumb1) || (thumb2 != thumb1 && !delete_image_if_orphan(db, thumb2)) {
+            rollback_close(db);
+            fail(b"remix-dbdel: image cleanup failed", 4);
+        }
 
         if sqlite3_exec(db, b"COMMIT\0".as_ptr(), core::ptr::null_mut(), core::ptr::null_mut(), core::ptr::null_mut()) != 0 {
             rollback_close(db);
