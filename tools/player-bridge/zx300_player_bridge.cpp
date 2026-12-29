@@ -68,6 +68,7 @@ static std::atomic<unsigned> g_state{0};
 static std::atomic<int> g_stock_cur{-1};
 static std::atomic<int> g_stock_total{-1};
 static std::atomic<unsigned int> g_stock_mark_id{0};
+static std::atomic<unsigned int> g_stock_mark_entry{0};
 static std::atomic<bool> g_stock_mark_valid{false};
 static std::atomic<long> g_callbacks{0};
 static thread_local bool g_bridge_call = false;
@@ -897,6 +898,26 @@ static StockNode20 *stock_find_node(pl::TrackSequence *stock, uint32_t target) {
     return root->container ? stock_find_node_in_container(root->container, target) : nullptr;
 }
 
+static StockNode20 *stock_find_entry_in_container(void *container, uint32_t entry) {
+    std::vector<StockNode20> *nodes = stock_node_vec(container);
+    if (!nodes) return nullptr;
+    for (StockNode20 &n : *nodes) {
+        if (!n.container && n.entry == entry) return &n;
+        if (n.container) {
+            StockNode20 *found = stock_find_entry_in_container(n.container, entry);
+            if (found) return found;
+        }
+    }
+    return nullptr;
+}
+
+static StockNode20 *stock_find_entry(pl::TrackSequence *stock, uint32_t entry) {
+    StockNode20 *root = stock_root_node(stock);
+    if (!root) return nullptr;
+    if (!root->container && root->entry == entry) return root;
+    return root->container ? stock_find_entry_in_container(root->container, entry) : nullptr;
+}
+
 static bool stock_build_path(void *container, uint32_t target, std::vector<int> &path) {
     std::vector<StockNode20> *nodes = stock_node_vec(container);
     if (!nodes) return false;
@@ -987,7 +1008,9 @@ static int stock_tree_mark(uint32_t *id_out) {
     std::lock_guard<std::recursive_mutex> lk(*mutex);
     uint32_t id = *reinterpret_cast<uint32_t *>(reinterpret_cast<char *>(stock.get()) + 0x18);
     if (!id) return -3;
+    StockNode20 *node = stock_find_node(stock.get(), id);
     g_stock_mark_id.store(id);
+    g_stock_mark_entry.store(node ? node->entry : 0);
     g_stock_mark_valid.store(true);
     *id_out = id;
     return 0;
@@ -997,13 +1020,27 @@ static int stock_tree_remove(uint32_t *id_out) {
     if (g_cloud.load()) return -1;
     if (!g_stock_mark_valid.load()) return -2;
     uint32_t target = g_stock_mark_id.load();
+    uint32_t target_entry = g_stock_mark_entry.load();
     std::shared_ptr<pl::TrackSequence> stock = stock_sequence_copy();
     if (!stock) return -3;
     std::recursive_mutex *mutex =
         reinterpret_cast<std::recursive_mutex *>(reinterpret_cast<char *>(stock.get()) + 0x1c);
     std::lock_guard<std::recursive_mutex> lk(*mutex);
     StockNode20 *node = stock_find_node(stock.get(), target);
-    if (!node) return -4;
+    if (!node && target_entry) node = stock_find_entry(stock.get(), target_entry);
+    if (!node) {
+        // Reaching the end of a folder/album queue makes the stock app build
+        // the next playback queue.  The old node is then simply gone; keep
+        // the new queue's cache in sync and treat the removal as complete.
+        logline("stock target absent id=%u entry=%u; queue changed", target, target_entry);
+        int cache_rc = stock_write_cache();
+        if (cache_rc != 0) logline("stock cache write rc=%d", cache_rc);
+        g_stock_mark_valid.store(false);
+        uint32_t current =
+            *reinterpret_cast<uint32_t *>(reinterpret_cast<char *>(stock.get()) + 0x18);
+        if (id_out) *id_out = current;
+        return 0;
+    }
     if (!node->parent) return -5;
     StockNode20 *parent = reinterpret_cast<StockNode20 *>(node->parent);
     void *container = parent->container;
