@@ -50,7 +50,8 @@
 | `/system/vendor/rockbox-zx300/libzx300_player_bridge.so` | `tools/player-bridge/zx300_player_bridge.cpp`，运行时 dlopen BtTransmitterService；当前 60,260 字节、SHA-256 `7ac72a34...` |
 | `/system/vendor/rockbox-zx300/hgrm-bridge-launch.sh` | `tools/hgrm_bridge_launch_remix_probe.sh` |
 | `/system/vendor/rockbox-zx300/libremix_qml_probe.so` | `resources/remix-qml-probe/libremix_qml_probe.so` |
-| `/system/vendor/rockbox-zx300/remix-boot.sh` | `tools/remix_boot.sh`（含开机清理网易云封面/歌词/数字元数据/孤儿临时图缓存/`stream-*` 临时播放文件；保留 `cloud/offline` 离线索引） |
+| `/system/vendor/rockbox-zx300/remix-boot.sh` | `tools/remix_boot.sh`（含开机清理网易云封面/歌词/数字元数据/孤儿临时图缓存/`stream-*` 临时播放文件；保留 `cloud/offline` 离线索引；启动 USB-SD 切换 watcher） |
+| `/system/vendor/rockbox-zx300/network/remix-usb-sd.sh` | `tools/remix_usb_sd.sh`；USB 大容量存储模式导出内部存储 LUN0 时释放 `/contents_ext` 到 LUN1，退出模式后清空 LUN1 并重挂 SD 卡 |
 | `/system/vendor/rockbox-zx300/sony-cloud-entry.sh` | `tools/zx300_sony_cloud_entry.sh` |
 | `/system/vendor/rockbox-zx300/sony-handoff.sh` | `tools/zx300_sony_handoff.sh` |
 | `/system/vendor/rockbox-zx300/network/wifictl.sh` | `tools/pan/wifictl.sh` |
@@ -86,7 +87,7 @@ start-wifi.sh
 ## 验收
 
 1. `/init.rc` import `init.remix.rc`；无 `/init.wampy.rc`、无 Wampy/pstserver 进程。
-2. `libqeglfs.so` 为库存 `3940ef43...`；probe 为 `77f124c5...`；launcher 为 `8e853699...`（2,548,616 字节，Rust-lite 构建，含本地下载索引专辑字段与分组根/分组曲目目录、批量下载暂停/继续与自动暂停覆盖、私人漫游滚动小队列、SD 卡跨文件系统下载发布修复、蓝牙+WiFi 共存和在线播放、按输出模式切换音量、离线码率回填；队列游标/pulse 快路径、切歌后旧流回收、C-only 对齐的封面预算阈值和列表缩略图调度、`f<专辑ID>` 480px 播放封面与同专辑切歌免重载；下载有 `f` 封面时跳过歌曲封面并在标签提交后清理；专辑批量下载自动创建专辑名子文件夹；已清理输出选择与隐藏耳机扫描）；`cloud-player` 为 451,944 字节、SHA-256 `8ecccd1a...`；bridge 为 60,260 字节、SHA-256 `7ac72a34...`；`sony-cloud-body.js` 为 462,304 字节、SHA-256 `5c2166de...`（含搜索页关闭清理、按读音词频排序的拼音候选、专辑级列表封面、`f<专辑ID>` 480px 播放封面、底栏已有 `a<专辑ID>` 用 a 否则 f、专辑下载、音量栏下载进度与未下载数量、下载暂停/继续按钮、本地下载同专辑多曲目按专辑归档且分组目录懒加载，归档外单曲保留工具按钮和多选、主页与根页面不显示左上退出键、设置页仅保留“返回 Sony”、进入网易云时底栏重置到音乐页、归档行异步识别期间不闪现单曲删除按钮、主页/播放页私人漫游滚动队列（播放页+歌词页、图标禁用、退出停止并恢复原队列））；`cloud-music`（Rust-lite）为 1,205,684 字节、SHA-256 `1641f561...`（支持 `f` 完整专辑封面键）；`zxdav` 为 135,768 字节、SHA-256 `70615b70...`；`zxwifi-save` 为 33,896 字节、SHA-256 `27a9c7a57...`；`wifi-watch.sh` 为 4,749 字节、SHA-256 `cb67a66b9...`；`sony-cloud-entry.sh` 为 2,802 字节、SHA-256 `2a8436be7...`；`remix-boot.sh` 为 2,758 字节、SHA-256 `8f119f4a...`。
+2. `libqeglfs.so` 为库存 `3940ef43...`；probe 为 `77f124c5...`；launcher 为 `8e853699...`（2,548,616 字节，Rust-lite 构建，含本地下载索引专辑字段与分组根/分组曲目目录、批量下载暂停/继续与自动暂停覆盖、私人漫游滚动小队列、SD 卡跨文件系统下载发布修复、蓝牙+WiFi 共存和在线播放、按输出模式切换音量、离线码率回填；队列游标/pulse 快路径、切歌后旧流回收、C-only 对齐的封面预算阈值和列表缩略图调度、`f<专辑ID>` 480px 播放封面与同专辑切歌免重载；下载有 `f` 封面时跳过歌曲封面并在标签提交后清理；专辑批量下载自动创建专辑名子文件夹；已清理输出选择与隐藏耳机扫描）；`cloud-player` 为 451,944 字节、SHA-256 `8ecccd1a...`；bridge 为 60,260 字节、SHA-256 `7ac72a34...`；`sony-cloud-body.js` 为 462,304 字节、SHA-256 `5c2166de...`（含搜索页关闭清理、按读音词频排序的拼音候选、专辑级列表封面、`f<专辑ID>` 480px 播放封面、底栏已有 `a<专辑ID>` 用 a 否则 f、专辑下载、音量栏下载进度与未下载数量、下载暂停/继续按钮、本地下载同专辑多曲目按专辑归档且分组目录懒加载，归档外单曲保留工具按钮和多选、主页与根页面不显示左上退出键、设置页仅保留“返回 Sony”、进入网易云时底栏重置到音乐页、归档行异步识别期间不闪现单曲删除按钮、主页/播放页私人漫游滚动队列（播放页+歌词页、图标禁用、退出停止并恢复原队列））；`cloud-music`（Rust-lite）为 1,205,684 字节、SHA-256 `1641f561...`（支持 `f` 完整专辑封面键）；`zxdav` 为 135,768 字节、SHA-256 `70615b70...`；`zxwifi-save` 为 33,896 字节、SHA-256 `27a9c7a57...`；`wifi-watch.sh` 为 4,749 字节、SHA-256 `cb67a66b9...`；`sony-cloud-entry.sh` 为 2,802 字节、SHA-256 `2a8436be7...`；`remix-boot.sh` 为 3,144 字节、SHA-256 `1558b4a0...`。
 3. `HgrmMediaPlayerApp.appcfg` 的 command 指向 `hgrm-bridge-launch.sh`；应用运行且映射了 bridge/probe。
 4. `/data/player-bridge-guard/healthy` 存在，`/tmp/zx300-walkman-player.sock` 存在。
 5. 开机动画在 `FullLoading` 后仍显示，并在 `OpenInputContextPlugin` 后自然停止；日志无 `/xbin/killall` 缺少库的错误。

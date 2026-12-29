@@ -27,6 +27,7 @@ copy(B+'network/ca.pem',R/'tools/pan/ca.pem',0o644)
 copy(B+'network/cloud-music',a.native/'cloud-music',0o755)
 if (a.native/'sony-db-scan').is_file():copy(B+'network/sony-db-scan',a.native/'sony-db-scan',0o755)
 for dest,source in {'networkctl.sh':'networkctl.sh','worker.sh':'worker.sh','dhcp-hook.sh':'dhcp_hook.sh','wifictl.sh':'wifictl.sh'}.items():copy(B+'network/'+dest,R/'tools/pan'/source,0o755)
+copy(B+'network/remix-usb-sd.sh',R/'tools/remix_usb_sd.sh',0o755)
 copy(B+'hgrm-bridge-launch.sh',R/'tools/hgrm_bridge_launch_remix_probe.sh',0o755)
 if a.bridge:
  copy(B+'libzx300_player_bridge.so',a.bridge,0o755)

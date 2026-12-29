@@ -39,6 +39,12 @@ if test -f /data/rockbox-zx300/enabled && test ! -e /contents/ZX300_REMIX_DISABL
         -type f \( -name '*.jpg' -o -name '*.lrc' -o -name '[0-9]*.json' \
         -o -name '*.tmp.*' -o -name '*.tmp' -o -name 'stream-*' \) \
         -delete 2>/dev/null || true
+    # When Sony USB mass storage owns /contents (LUN0), release the SD card
+    # from /contents_ext and expose it as LUN1; restore it when mode ends.
+    if test -x /system/vendor/rockbox-zx300/network/remix-usb-sd.sh; then
+        /system/xbin/busybox setsid /system/vendor/rockbox-zx300/network/remix-usb-sd.sh \
+            </dev/null >/tmp/zx300-remix-usb-sd.console 2>&1 &
+    fi
     /system/vendor/rockbox-zx300/launcher
     if test -f /data/rockbox-zx300/autostart &&
        test -f /system/vendor/rockbox-zx300/autostart.sh; then
