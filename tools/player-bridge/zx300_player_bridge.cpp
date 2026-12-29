@@ -719,126 +719,9 @@ static int build_cloud_sequence(const char *path) {
     return 0;
 }
 
-// The stock app's low-level queue is a NodeTrackSequence<UriInfo> (the same
-// concrete sequence type used above). Keep the low-level queue in sync when
-// the worker removes the just-deleted track; the high-level app model sees the
-// sequence's callback update, not an All Songs rebuild.
-struct OpaqueNode {
-    unsigned char bytes[32];
-};
-
-static void *node_sequence_vtable() {
-    static std::mutex m;
-    static void *cached = nullptr;
-    std::lock_guard<std::mutex> lk(m);
-    if (cached) return cached;
-    const std::string uri = "/contents/MUSIC/zx300-queue-probe.flac";
-    const int fmt = psu::psk::FileUtil::GetFormatFromFilename(uri);
-    std::string json = "{\"uri\":\"/\",\"format\":-1,\"children\":[{\"uri\":\"";
-    json += json_escape(uri);
-    json += "\",\"format\":";
-    json += std::to_string(fmt);
-    json += "}]}";
-    psu::NodeJsonUtil<psu::UriInfo, psu::UriInfoPolicy> util;
-    auto node = util.ConvJsonStringToNode(json);
-    if (!node) return nullptr;
-    auto nts = std::make_shared<psu::NodeTrackSequence<psu::UriInfo>>(
-        std::move(node), 0,
-        std::function<void(psu::UpdateReason, int)>([](psu::UpdateReason, int) {}));
-    cached = *reinterpret_cast<void **>(nts.get());
-    return cached;
-}
-
-static bool stock_is_node_sequence(void *seq) {
-    if (!seq) return false;
-    void *ref = node_sequence_vtable();
-    if (!ref) return false;
-    return *reinterpret_cast<void **>(seq) == ref;
-}
-
 static std::shared_ptr<pl::TrackSequence> stock_sequence_copy() {
     std::lock_guard<std::mutex> lk(g_lock);
     return g_stock_seq;
-}
-
-static bool remove_node_id(psu::Node<psu::UriInfo>& node, unsigned int target) {
-    auto *vec = *reinterpret_cast<std::vector<OpaqueNode> **>(&node);
-    if (!vec) return false;
-    for (size_t i = 0; i < vec->size(); ++i) {
-        OpaqueNode &child = (*vec)[i];
-        unsigned int cid = 0;
-        std::memcpy(&cid, child.bytes + 0xc, sizeof(cid));
-        if (cid == target) {
-            vec->erase(vec->begin() + static_cast<std::ptrdiff_t>(i));
-            // A subtree may have shifted in the vector. Re-link its parent
-            // pointers; the leaf case is a no-op for the tracks themselves.
-            for (size_t j = i; j < vec->size(); ++j) {
-                auto *cn = reinterpret_cast<psu::Node<psu::UriInfo> *>((*vec)[j].bytes);
-                cn->ConnectToParent(&node);
-            }
-            return true;
-        }
-        auto *cn = reinterpret_cast<psu::Node<psu::UriInfo> *>(child.bytes);
-        if (remove_node_id(*cn, target)) return true;
-    }
-    return false;
-}
-
-static int stock_mark_now(unsigned int *id_out) {
-    if (g_cloud.load()) return -1;
-    auto stock = stock_sequence_copy();
-    if (!stock || !stock_is_node_sequence(stock.get())) return -2;
-    psu::NodeTrackSequence<psu::UriInfo> *nts =
-        reinterpret_cast<psu::NodeTrackSequence<psu::UriInfo> *>(stock.get());
-    unsigned int id = 0;
-    nts->GetCurrentIndexes(nullptr, nullptr, &id);
-    if (!id) return -3;
-    g_stock_mark_id.store(id);
-    g_stock_mark_valid.store(true);
-    *id_out = id;
-    return 0;
-}
-
-static int stock_remove_marked(unsigned int *id_out, int *item_out) {
-    if (g_cloud.load()) return -1;
-    if (!g_stock_mark_valid.load()) return -2;
-    unsigned int target = g_stock_mark_id.load();
-    auto stock = stock_sequence_copy();
-    if (!stock || !stock_is_node_sequence(stock.get())) return -3;
-    psu::NodeTrackSequence<psu::UriInfo> *nts =
-        reinterpret_cast<psu::NodeTrackSequence<psu::UriInfo> *>(stock.get());
-    bool removed = false;
-    int rc = nts->EditNode(std::function<int(psu::Node<psu::UriInfo>&, int)>(
-        [target, &removed](psu::Node<psu::UriInfo>& root, int) {
-            removed = remove_node_id(root, target);
-            return removed ? 0 : 1;
-        }));
-    if (!removed) return rc ? -4 : -5;
-    g_stock_mark_valid.store(false);
-    int item = -1;
-    unsigned int id = 0;
-    nts->GetCurrentIndexes(&item, nullptr, &id);
-    if (item_out) *item_out = item;
-    if (id_out) *id_out = id;
-    return 0;
-}
-
-static void stock_info_reply(int fd) {
-    auto stock = stock_sequence_copy();
-    void *seq = stock.get();
-    bool match = stock_is_node_sequence(seq);
-    int item = -1;
-    unsigned int id = 0;
-    if (match) {
-        psu::NodeTrackSequence<psu::UriInfo> *nts =
-            reinterpret_cast<psu::NodeTrackSequence<psu::UriInfo> *>(seq);
-        nts->GetCurrentIndexes(&item, nullptr, &id);
-    }
-    reply(fd,
-          "OK stock=%p vt=%p ref=%p match=%d cur=%d total=%d item=%d id=%u cloud=%d mark=%u valid=%d\n",
-          seq, seq ? *reinterpret_cast<void **>(seq) : nullptr,
-          node_sequence_vtable(), match ? 1 : 0, g_cur.load(), g_total.load(), item, id,
-          g_cloud.load() ? 1 : 0, g_stock_mark_id.load(), g_stock_mark_valid.load() ? 1 : 0);
 }
 
 // Stock ZX300/Walkman One uses NodeTrackSequence<EntryId>, a different
@@ -1109,24 +992,6 @@ static int stock_tree_remove(uint32_t *id_out) {
     }
     g_stock_mark_valid.store(false);
     if (id_out) *id_out = current;
-    return 0;
-}
-
-static int stock_notify_reason(int reason, int value) {
-    if (g_cloud.load()) return -1;
-    std::shared_ptr<pl::TrackSequence> stock = stock_sequence_copy();
-    if (!stock) return -2;
-    std::recursive_mutex *mutex =
-        reinterpret_cast<std::recursive_mutex *>(reinterpret_cast<char *>(stock.get()) + 0x1c);
-    std::lock_guard<std::recursive_mutex> lk(*mutex);
-    void *callback = *reinterpret_cast<void **>(reinterpret_cast<char *>(stock.get()) + 0x48);
-    if (!callback) return -3;
-    void **vt = *reinterpret_cast<void ***>(callback);
-    if (!vt || !vt[6]) return -4;
-    using CallbackFn = void (*)(void *, int *, int *);
-    int r = reason;
-    int v = value;
-    reinterpret_cast<CallbackFn>(vt[6])(callback, &r, &v);
     return 0;
 }
 
@@ -1530,13 +1395,6 @@ extern "C" void handle_bridge_command(int fd, const char *cmd) {
         int rc = stock_tree_remove(&id);
         reply(fd, rc == 0 ? "OK id=%u\n" : "ERR stockremove=%d\n",
               rc == 0 ? id : (uint32_t)rc);
-        return;
-    }
-    if (!strncmp(cmd, "STOCKNOTIFY ", 12)) {
-        int reason = 0, value = 0;
-        sscanf(cmd + 12, "%d %d", &reason, &value);
-        int rc = stock_notify_reason(reason, value);
-        reply(fd, rc == 0 ? "OK\n" : "ERR stocknotify=%d\n", rc);
         return;
     }
     if (!strcmp(cmd, "STOCKCACHE")) {

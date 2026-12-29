@@ -10,8 +10,6 @@ BASE=/system/vendor/rockbox-zx300
 ROOT=/contents/ZX300-Remix
 OUT=$ROOT/delstat
 LOG=$ROOT/delete.log
-REQ=$ROOT/auto_next_req
-ACK=$ROOT/auto_next_ack
 MEDIA_PID=
 
 $B mkdir -p "$ROOT" 2>/dev/null || true
@@ -131,7 +129,7 @@ fi
 
 cleanup() {
     $B rm -rf "$ROOT/.delete.lock" 2>/dev/null || true
-    $B rm -f "$REQ" "$ACK" "$ROOT/reanchor.out" "$ROOT/reanchor.path" "$ROOT/dbdel.path" 2>/dev/null || true
+    $B rm -f "$ROOT/dbdel.path" 2>/dev/null || true
 }
 trap cleanup EXIT
 
