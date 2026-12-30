@@ -7,5 +7,7 @@ mkdir -p "$out"
 sh "$root/tools/native-cloud/build_launcher.sh" "$cc" "$out" \
     "$root/build/pan-r22/cjson-1.7.19" "$root/third_party/qrcodegen"
 python3 "$root/tools/build_sony_cloud_script.py" --output "$out/sony-cloud-body.js"
+/opt/zx300-toolchain/bin/zx300-g++ -std=c++17 -O2 -s -pthread \
+    -o "$out/lms-player" "$root/tools/lms-player/lms_player.cpp"
 "$cc" -std=c11 -Os -Wall -Wextra -Werror "$root/tools/native-cloud/sony_db_scan.c" -ldl -lpthread -o "$out/sony-db-scan"
 /opt/zx300-toolchain/bin/zx300-strip "$out/sony-db-scan"

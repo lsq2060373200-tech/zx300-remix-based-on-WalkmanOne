@@ -19,6 +19,7 @@ sh "$root/tools/native-cloud/build_launcher.sh" "$cc" "$out" \
     -lasound -lc++ -lcxxrt -lpthread -ldl \
     -Wl,-rpath,/system/vendor/sony/lib:/system/lib -o "$out/cloud-player"
 /opt/zx300-toolchain/bin/zx300-strip "$out/cloud-player"
+"$cxx" -std=c++17 -O2 -s -pthread -o "$out/lms-player" "$root/tools/lms-player/lms_player.cpp"
 "$cc" $CFLAGS "$root/tools/zx300_ui_supervisor.c" -lm -lrt -o "$out/supervisor"
 "$cc" $CFLAGS "$root/tools/network_state.c" -o "$out/state"
 "$cc" $CFLAGS -DZX300_DISPLAY_LIBRARY='"/system/vendor/sony/lib/libzx300_display_r7.so"' "$root/tools/zx300_native_ui.c" -o "$out/ZX300NativeUI"
