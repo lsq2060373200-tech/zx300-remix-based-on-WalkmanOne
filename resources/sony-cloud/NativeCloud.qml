@@ -11,6 +11,7 @@ Rectangle {
  }
  function paintContext(canvas){return canvasAttached(canvas)?canvas.getContext("2d"):null;}
  property string api: ""
+ property bool screenOff:false
  property bool shellReady:false
  property bool closing:false
  property bool sonyAudioReserved:false
@@ -1858,7 +1859,7 @@ Rectangle {
 
  Item {anchors.fill:parent;clip:true
   Rectangle {anchors.fill:parent;color:mediaPage?app.playerBase:app.baseInk}
-  Image {id:atmosphere;objectName:"CloudAtmosphere";anchors.fill:parent;source:visible&&(!app.mediaPage||!app.playerBoundedArt)?(backgroundId===song.id?(app.playerArtURL||art(app.playerArtKey)):art(backgroundId)):"";sourceSize.width:8;sourceSize.height:8;fillMode:Image.PreserveAspectCrop;smooth:true;asynchronous:true;opacity:0.7;onStatusChanged:if(status===Image.Error&&backgroundId===song.id)artDecodeError()}
+  Image {id:atmosphere;objectName:"CloudAtmosphere";anchors.fill:parent;source:visible&&!app.screenOff&&(!app.mediaPage||!app.playerBoundedArt)?(backgroundId===song.id?(app.playerArtURL||art(app.playerArtKey)):art(backgroundId)):"";sourceSize.width:8;sourceSize.height:8;fillMode:Image.PreserveAspectCrop;smooth:true;asynchronous:true;opacity:0.7;onStatusChanged:if(status===Image.Error&&backgroundId===song.id)artDecodeError()}
   Rectangle {anchors.fill:parent;color:mediaPage?"#30191919":"#a015131f"}
   Rectangle {anchors.fill:parent;color:mediaTint;opacity:mediaPage&&!app.playerBoundedArt?0.72:0}
  }
@@ -1913,7 +1914,7 @@ Rectangle {
   Timer {id:coverDelay;interval:120;onTriggered:catalogCover.checkHealth()}
   Timer {interval:1400;running:!!catalogCover.targetArt;repeat:true;onTriggered:catalogCover.checkHealth()}
   sourceSize:Qt.size(decodePixels||(app.localMedia?720:360),decodePixels||(app.localMedia?720:360))
-  source:targetArt
+  source:app.screenOff?"":targetArt
   onStatusChanged:{if(status===Image.Ready&&source){coverPosition.heldArt=source;if(!app.playerArtURL)app.playerArtURL=String(source);}if(status===Image.Error&&targetArt)app.artDecodeError();}
  }
  // While the next track's cover is downloading, keep the last ready cover
@@ -1921,10 +1922,10 @@ Rectangle {
  Image {id:heldCover;objectName:"CloudHeldCover";width:480;height:480
   x:catalogCover.x;y:catalogCover.y;z:-2
   transformOrigin:Item.TopLeft;scale:catalogCover.scale
-  visible:app.playerBoundedArt&&!app.coverMode&&!!coverPosition.heldArt&&catalogCover.status!==Image.Ready
+  visible:!app.screenOff&&app.playerBoundedArt&&!app.coverMode&&!!coverPosition.heldArt&&catalogCover.status!==Image.Ready
   opacity:coverPosition.reveal*coverPosition.jacketOpacity
   cache:false;asynchronous:true;fillMode:Image.PreserveAspectCrop
-  source:coverPosition.heldArt
+  source:app.screenOff?"":coverPosition.heldArt
   sourceSize.width:app.localMedia?360:240;sourceSize.height:app.localMedia?360:240
  }
  // The pressure-checked cover is the live image; a small held copy keeps the
@@ -1988,10 +1989,10 @@ Rectangle {
   opacity:coverPosition.jacketOpacity
   transformOrigin:Item.TopLeft;scale:52/480+(1-52/480)*playerReveal
   // Retain the previous cover until the next Canvas image is loaded.
-  property string artwork:app.playerArtURL||art(app.playerArtKey)
+  property string artwork:app.screenOff?"":(app.playerArtURL||art(app.playerArtKey))
   property string displayedArtwork:""
   property string sampledArtwork:""
-  function refreshCover(){if(!app.canvasAttached(coverFade))return;if(!artwork){requestPaint();return;}if(isImageLoaded(artwork)){if(displayedArtwork&&displayedArtwork!==artwork)unloadImage(displayedArtwork);displayedArtwork=artwork;requestPaint();return;}if(!isImageLoading(artwork))loadImage(artwork);}
+  function refreshCover(){if(!app.canvasAttached(coverFade))return;if(!artwork){if(displayedArtwork&&isImageLoaded(displayedArtwork))unloadImage(displayedArtwork);displayedArtwork="";sampledArtwork="";requestPaint();return;}if(isImageLoaded(artwork)){if(displayedArtwork&&displayedArtwork!==artwork)unloadImage(displayedArtwork);displayedArtwork=artwork;requestPaint();return;}if(!isImageLoading(artwork))loadImage(artwork);}
   onArtworkChanged:refreshCover()
   onAvailableChanged:if(available)refreshCover()
   onVisibleChanged:if(visible)refreshCover()
@@ -2009,7 +2010,9 @@ Rectangle {
   if(code===200&&text&&text.length<160){
    try{
     var state=JSON.parse(text);
-    if(!state||state.dark)return null;
+    if(!state)return null;
+    app.screenOff=state.dark===true;
+    if(state.dark)return null;
     if(state.artPressure===undefined){
      if(state.pressure===0)return {level:0,playerPixels:app.localMedia?720:360,rowPixels:96,spacingMs:68};
      if(state.pressure===1)return {level:1,playerPixels:app.localMedia?720:240,rowPixels:80,spacingMs:120};
@@ -2027,6 +2030,10 @@ Rectangle {
    }catch(e){}
   }
   return null;
+ }
+ function refreshScreenOff(){
+  if(!api)return;
+  request("GET","art-health",null,function(code,text){coverBudget(code,text);});
  }
  MouseArea {anchors.fill:parent;onClicked:{}}
  // Navigation lives above content; no live blur or full-screen offscreen textures.
@@ -2854,7 +2861,7 @@ Rectangle {
    }
    Repeater {model:["heart","previous",(player.running||player.waiting)&&!player.paused?"pause":"play","next","mode"]
     Item {x:index*83-1;y:66;width:80;height:72
-     Loader {anchors.centerIn:parent;width:index===0||index===4?27:44;height:44;opacity:index===4&&app.fmMode?0.35:1;sourceComponent:glyph;property string symbol:index===4?app.playModeSymbol():modelData;property color ink:index===0||index===4?"#bfffffff":"white"}
+     Loader {anchors.centerIn:parent;width:index===0||index===4?27:44;height:44;opacity:index===4&&app.fmMode?0.35:1;sourceComponent:glyph;property string symbol:index===4?app.playModeSymbol():modelData;property color ink:index===0&&player.liked?"#ffff4d4f":(index===0||index===4?"#bfffffff":"white")}
      MouseArea {objectName:"CloudTransport"+index;anchors.fill:parent;enabled:!(index===4&&app.fmMode);onClicked:{if(index===0)action(player.liked?"unlike":"like",song.id);else if(index===2)action("toggle");else if(index===4)app.cyclePlayMode();else if(index===3&&app.fmMode)app.fmNext();else action(modelData);}}
     }
    }
@@ -3298,7 +3305,7 @@ Rectangle {
  // A single persistent mini-player, never duplicated in the header.
  Rectangle {id:miniPlayer;objectName:"CloudMiniPlayer";x:20;y:app.coverList?704:658;width:440;height:72;radius:36;border.width:1;border.color:menuEdge;color:sheetInk;visible:!app.selectingCache&&(!fullscreen||app.coverList)&&song.id!==""
   Image {objectName:"CloudMiniArt";x:14;y:10;width:52;height:52;rotation:-7;cache:false
-   source:visible&&(!results.indexed||results.coversAllowed)?art(app.miniArtKey):""
+   source:visible&&!app.screenOff&&(!results.indexed||results.coversAllowed)?art(app.miniArtKey):""
    fillMode:Image.PreserveAspectCrop;asynchronous:true;sourceSize.width:48;sourceSize.height:48}
   Text {font.family:app.uiFont;x:80;y:13;width:245;text:song.name||"未知歌曲";textFormat:Text.PlainText;color:primary;font.pixelSize:21;elide:Text.ElideRight}
   Text {font.family:app.uiFont;x:80;y:42;width:245;textFormat:Text.PlainText;text:(song.artist||"")+(song.album?" · "+song.album:"")+(player.offline?" · 离线":"");color:secondary;font.pixelSize:17;elide:Text.ElideRight}
@@ -3461,7 +3468,7 @@ Rectangle {
   opacity:coverMode?1:0
   Behavior on opacity {NumberAnimation {duration:160}}
   Item {id:fullJacketSlot;width:480;height:480;anchors.centerIn:parent}
-  Image {id:fullArt;objectName:"CloudFullArt";anchors.fill:parent;cache:false;source:visible&&!app.playerBoundedArt?(app.playerArtURL||app.art(app.playerArtKey)):"";fillMode:Image.PreserveAspectFit;asynchronous:true;sourceSize.width:360;sourceSize.height:360;opacity:status===Image.Ready?1:0;onStatusChanged:if(status===Image.Ready&&source&&!app.playerArtURL)app.playerArtURL=String(source)}
+  Image {id:fullArt;objectName:"CloudFullArt";anchors.fill:parent;cache:false;source:visible&&!app.screenOff&&!app.playerBoundedArt?(app.playerArtURL||app.art(app.playerArtKey)):"";fillMode:Image.PreserveAspectFit;asynchronous:true;sourceSize.width:360;sourceSize.height:360;opacity:status===Image.Ready?1:0;onStatusChanged:if(status===Image.Ready&&source&&!app.playerArtURL)app.playerArtURL=String(source)}
   readonly property int jacketStatus:app.playerBoundedArt?catalogCover.status:fullArt.status
   Text {font.family:app.uiFont;anchors.centerIn:parent;visible:coverView.jacketStatus!==Image.Ready;text:sessionData.artState==="failed"?"封面暂不可用":app.playerBoundedArt&&catalogCover.pressure===2&&!catalogCover.checking?"等待封面加载条件":"正在加载封面";color:secondary;font.pixelSize:24}
   MouseArea {anchors.fill:parent;onClicked:app.coverMode=false}
@@ -3537,5 +3544,6 @@ Rectangle {
  Timer {id:r257Timeout;interval:2500;onTriggered:app.r257Busy=false}
  Timer {interval:1000;running:app.visible&&(app.page==="player"||app.page==="effects");repeat:true;onTriggered:app.pollR257()}
  Timer {interval:500;running:app.visible;repeat:true;onTriggered:poll()}
+ Timer {objectName:"CloudScreenArtPoll";interval:1400;running:app.visible&&app.mediaPage&&!app.playerBoundedArt&&!!app.api;repeat:true;onRunningChanged:if(running)app.refreshScreenOff();onTriggered:app.refreshScreenOff()}
  Timer {interval:2200;running:app.visible&&loginPolling;repeat:true;onTriggered:if(!sessionData.busy&&!pending)action("login-poll")}
 }

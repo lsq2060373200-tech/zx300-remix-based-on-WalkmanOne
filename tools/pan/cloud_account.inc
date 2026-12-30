@@ -267,8 +267,15 @@ static int account_command(const char *command,const char *arg) {
         }
     } else if(!strcmp(command,"like")||!strcmp(command,"unlike")) {
         if(!numeric_id(arg))return 0;
-        snprintf(path,sizeof(path),"/api/radio/like?alg=itembased&trackId=%s&like=%s&time=3",arg,!strcmp(command,"like")?"true":"false");
-        j=account_get(path);ok=response_code(j)==200;if(ok)puts(!strcmp(command,"like")?"liked":"unliked");
+        /* The modern web player uses POST /api/song/like. The old
+         * /api/radio/like GET now returns -460 for many accounts. */
+        char payload[160];
+        int len=snprintf(payload,sizeof(payload),"trackId=%s&like=%s&time=3",arg,!strcmp(command,"like")?"true":"false");
+        if(len<=0||len>=(int)sizeof(payload))return 0;
+        request_post=payload;
+        j=account_get("/api/song/like");
+        request_post=NULL;
+        ok=response_code(j)==200;if(ok)puts(!strcmp(command,"like")?"liked":"unliked");
     }
     if(!ok)err=response_code(j)==301?"login_required":"collection_request_failed";
     cJSON_Delete(j);return ok;
