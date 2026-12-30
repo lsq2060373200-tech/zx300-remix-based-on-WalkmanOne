@@ -62,6 +62,9 @@ static std::string g_fallback_ext;
 static int g_last_cur = -1;
 static uint64_t g_last_cur_ms = 0;
 static int g_lms_duration_ms = 0;
+static bool g_watch_native = false;
+static bool g_fell_back = false;
+static uint64_t g_watch_start_ms = 0;
 static uint64_t g_last_heartbeat = 0;
 static uint32_t g_server_ts_raw = 0;
 static std::vector<uint8_t> g_lms_rx;
@@ -264,6 +267,9 @@ static void close_stream(bool restore) {
     g_last_cur = -1;
     g_last_cur_ms = 0;
     g_lms_duration_ms = 0;
+    g_watch_native = false;
+    g_fell_back = false;
+    g_watch_start_ms = 0;
     g_fallback_url.clear();
     g_fallback_ext.clear();
     g_takeover_kind.store(0);
@@ -422,10 +428,16 @@ static void lms_current_track(int port, unsigned long long *id, std::string *ext
     if (ext) *ext = url_extension(lms_json_string(loop_json, "url"));
 }
 
+// Original-file extensions worth handing to the stock decoder.  The bridge
+// asks Sony's own extension mapper; if it does not know an extension the
+// TAKEOVER fails and the caller falls back to the LMS /stream URL.
 static bool native_ext_supported(const std::string &ext) {
-    return ext == "flac" || ext == "mp3" || ext == "m4a" || ext == "dsf" ||
-           ext == "dff" || ext == "wav" || ext == "aif" || ext == "aiff" ||
-           ext == "ape";
+    return ext == "flac" || ext == "mp3" || ext == "m4a" || ext == "mp4" ||
+           ext == "dsf" || ext == "dff" || ext == "wav" || ext == "aif" ||
+           ext == "aiff" || ext == "ape" || ext == "ogg" || ext == "oga" ||
+           ext == "opus" || ext == "aac" || ext == "wma" || ext == "asf" ||
+           ext == "wmv" || ext == "oma" || ext == "aa3" || ext == "wv" ||
+           ext == "wavpack" || ext == "mpc" || ext == "mp+";
 }
 
 static bool stream_format_for(char format, char psize, char endian,
@@ -543,6 +555,12 @@ static void process_takeover_result() {
         g_bridge_active = true;
         g_last_cur = -1;
         set_status("playing", "playing through the stock Sony engine");
+        // Sony's extension mapper accepts some extensions its decoder cannot
+        // play at all (e.g. Ogg Vorbis, Opus, WavPack on this firmware).
+        // Watch the first seconds of a native (/music) takeover and fall back
+        // to the LMS stream if the stock engine never reports any position.
+        g_watch_native = (kind == 1);
+        g_watch_start_ms = now_ms();
         logf_("TAKEOVER OK format=%s kind=%d", g_stream_ext.c_str(), kind);
         return;
     }
@@ -607,6 +625,23 @@ static bool start_stream(const std::string &header, uint32_t ip_be,
           id, track_ext.c_str());
     start_takeover(g_fallback_url, ext, 2);
     return true;
+}
+
+static void check_native_watch() {
+    if (!g_watch_native || !g_ready || !g_bridge_active) return;
+    if (now_ms() - g_watch_start_ms < 5000) return;
+    g_watch_native = false;
+    int cur = 0, dur = 0, cloud = 0, paused = 0;
+    if (!bridge_status(&cur, &dur, &cloud, &paused)) return;
+    if (cur > 0 || dur > 0) return; // the stock decoder parsed and started
+    if (g_fell_back || g_fallback_url.empty()) {
+        logf_("native playback did not start; no stream fallback available");
+        return;
+    }
+    g_fell_back = true;
+    logf_("native playback did not start; falling back to LMS stream");
+    g_ready = false;
+    start_takeover(g_fallback_url, g_fallback_ext, 2);
 }
 
 static void finish_track() {
@@ -794,6 +829,7 @@ int main(int argc, char **argv) {
             send_stat("STMt", 0);
         }
         process_takeover_result();
+        check_native_watch();
         finish_track();
     }
 

@@ -28,15 +28,15 @@ LMS :3483 ── SlimProto 控制 ──> lms-player
 HELO 能力按顺序 `dsf,dff,wav,alc,flc,mp3`（顺序决定 LMS 选哪个转换 profile）：
 
 - `flc` 必须排在 `aif` 之前。LMS 有 `flc->aif` 规则；若广告 `aif`，所有 FLAC 曲目都会被转成 AIFF。因此 HELO 不广告 `aif`；AIFF 原文件通过本曲目的 `/music/<id>/download`（hint `aiff`）原生播放。
-- 原文件扩展名在 `flac/mp3/m4a/dsf/dff/wav/aif/aiff/ape` 时，走带长度的曲目 URL 原生播放（已实测：FLAC、MP3、ALAC/M4A、DSF、DFF、WAV、AIFF、APE）。
-- 其他格式（Ogg/Opus/AAC/WMA/WavPack/MPC 等）或拿不到曲目 id 时，回退到 LMS `/stream.mp3?player=...`；此时取决于 LMS 转码（当前能力下通常转 FLAC/MP3），没有 `Content-Length`，末尾可能少约 5.4 秒，且靠 bridge 进度/停滞判断收尾。
+- 原文件扩展名在 `flac/mp3/m4a/mp4/dsf/dff/wav/aif/aiff/ape/ogg/oga/opus/aac/wma/asf/wmv/oma/aa3/wv/wavpack/mpc/mp+` 时，优先把带长度的曲目 URL 交给库存解码器（hint 用原扩展名）。已在 LMS 曲目上实测：FLAC、MP3、ALAC/M4A、DSF、DFF、WAV、AIFF、APE；本地文件经 bridge 实测：AAC、WMA 原生播放成功。
+- 该机库存解码器对 Ogg Vorbis、Opus、WavPack 样本（以及无样本的 MPC）不会产生播放进度；bridge 的 Sony 扩展名映射对这些 hint 返回成功，所以 adapter 在原生 TAKEOVER 成功后会监控 5 秒：若 bridge 仍为 `cur=0 total=0`，自动改为 `TAKEOVER` LMS `/stream.mp3?player=...`（hint 用 strm 格式扩展名）回退。回退流取决于 LMS 转码（当前能力下通常转 FLAC/MP3），没有 `Content-Length`，末尾可能少约 5.4 秒，且靠 bridge 进度/停滞判断收尾。拿不到曲目 id、或主 URL TAKEOVER 直接失败时也走同一回退。
 - 曲目 URL 查询来自 `POST /jsonrpc.js` 的 `status - 1 tags:u`：需要先发 STMs 让 LMS 把 `playlist_cur_index` 推进到新曲目；adapter 在 STMs 后等待 120ms 再查询，避免自动下一首时取到上一首的 id。
 
 ## 控制流程
 
 1. 收到 `strm-s`：映射 strm 格式字节到扩展名，保存 `/stream.mp3?player=...` 作为回退 URL。
 2. 发 `STMc`、`STMs`（提前标记开始，供 LMS 推进索引），等待 120ms，查询当前曲目 `id` 与 URL 扩展名。
-3. 异步 `TAKEOVER http://<lms-host>:9000/music/<id>/download format=<ext>`；bridge 返回 `OK` 后进入播放状态。若主 URL 失败且扩展名/格式可回退，则 `TAKEOVER` 回退到 `/stream.mp3`（hint 用 strm 格式扩展名）。
+3. 异步 `TAKEOVER http://<lms-host>:9000/music/<id>/download format=<ext>`；bridge 返回 `OK` 后进入播放状态。若主 URL 失败且扩展名/格式可回退，则 `TAKEOVER` 回退到 `/stream.mp3`（hint 用 strm 格式扩展名）。原生 TAKEOVER 成功后若 5 秒内 bridge 仍无 `cur`/`total`（Sony 映射接受但解码器放不了），也自动发同样的回退 TAKEOVER。
 4. 暂停/恢复/停止：`strm-p` → bridge `PAUSE 1` + `STMp`；`strm-u` → `PAUSE 0` + `STMr`；`strm-q/f` → `RESTORE` + `STMf`。
 5. 曲尾：bridge `cur >= total - 500`，或 `cur` 停滞 ≥2.5s 且接近总长（用于无长度回退流/编码器延迟）时向 LMS 发 `STMd`；LMS 自动推进队列，adapter 再处理下一首。`strm-a`（skip-ahead）目前忽略。
 6. 每条曲目一个 generation；TAKEOVER 结果带 generation 记录，旧流/旧响应不会串到新曲目。
@@ -50,7 +50,7 @@ HELO 能力按顺序 `dsf,dff,wav,alc,flc,mp3`（顺序决定 LMS 选哪个转�
 
 安装位置：
 
-- `/system/vendor/rockbox-zx300/network/lms-player`（253,768 字节，SHA-256 `feae80deb75e8a8ad54970cfbb5e5a196a3fa30a5e426e5d19e5de916dec0588`）
+- `/system/vendor/rockbox-zx300/network/lms-player`（255,512 字节，SHA-256 `bad657066a2c48afde3bd98aa9c572f066703fb15707b18d4d11d771502b406a`）
 - `/system/vendor/rockbox-zx300/libzx300_player_bridge.so`（313,864 字节，SHA-256 `db159b031f8847ff47d96f7b21bc1f44f545019e579bab7be6c47f482a97906e`；`TAKEOVER <url> format=<ext>`）
 - `/system/vendor/rockbox-zx300/sony-cloud-body.js`（未变，`eeb2339ab4e1aa379153e3ca6b3c4ce3563130d567ee3427f09fc1b065439c5e`）
 - `/system/vendor/rockbox-zx300/sony-cloud-entry.sh`（未变，`94f5ae3fe4c8dd55b7d6b5de8f8bd1fd31b6504c146cff35d728b6d17d9c6e52`）
@@ -69,6 +69,7 @@ HELO 能力按顺序 `dsf,dff,wav,alc,flc,mp3`（顺序决定 LMS 选哪个转�
 - ALAC/M4A `26648`：format `m4a`，总长 329.259s。
 - AIFF `27662`：format `aiff`（原始 AIFF，经 LMS 曲目 URL 直接读出，不经 LMS 转码），总长 259.899s。
 - APE `28554`：format `ape`，总长 216.360s。
+- 本地样本经 bridge 直接 TAKEOVER（不经 LMS）：AAC 3.209s、WMA 3.195s 原生播完；Ogg Vorbis（2 个样本）、Opus、WavPack 均 `TAKEOVER OK` 但 5 秒内无进度（`cur=0 total=0`），由 adapter 的 5 秒监控回退 LMS 流；MPC 无可用样本，走同一回退兜底。
 - 暂停/恢复：bridge `paused` 1↔0，进度冻结/继续。
 - `/system` 只读；开机无 WiFi 自动连接。
 
@@ -77,6 +78,6 @@ HELO 能力按顺序 `dsf,dff,wav,alc,flc,mp3`（顺序决定 LMS 选哪个转�
 - `strm-a`（LMS 队列 Seek）未映射；播放器内部的 bridge Seek 在带长度 URL 下可用（已用 bridge-ctl Seek 验证曲尾自动切歌）。
 - 重连 LMS 时若 LMS 处于播放态，LMS 可能从断点续播；当前 adapter 会用整首曲目 URL 从头播放，LMS 显示的时间由本设备上报，不会延续续播偏移。
 - bridge 的 Unix socket 只在库存 app 调用过 `SetTrackSequence` 后出现；设备重启后如果还没有任何库存播放动作，LMS 自动续播的第一次 `TAKEOVER` 可能失败（此时需先让库存队列播放/恢复一次，或在 LMS 里重新点一首歌）。
-- 只有上述白名单原始扩展名走带长度的曲目 URL；其他格式回退到 LMS `/stream.mp3`（无 `Content-Length`，末尾约 5.4 秒可能丢失，自动下一首靠停滞/时长补偿）。
+- 白名单里的 Ogg/Opus/WavPack/MPC 在本机库存解码器上不会原生起播（AAC/WMA 可以）；adapter 5 秒无进度后回退 LMS `/stream.mp3`（无 `Content-Length`，末尾约 5.4 秒可能丢失，自动下一首靠停滞/时长补偿）。白名单外的格式和失败主 URL 也走同一回退。该 5 秒监控与回退尚未用 LMS 曲库中的对应格式曲目端到端验证（曲库没有 Ogg/Opus/WavPack/MPC 曲目），但回退 TAKEOVER 本身已在自动下一首的回退路径上验证过。
 - 状态页不是曲库浏览页；曲库选择、队列和下一首仍用手机 xTune 或 LMS Web。
 - 页面 WiFi 控制复用 `zxdav` 的本地接口；如果禁用 `zxdav`/文件共享服务，页面不会自动联网，需要先恢复该服务。
