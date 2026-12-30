@@ -137,7 +137,7 @@ def read_volume(root):
     m = re.search(r'^[ \t]*Product revision:[ \t]*([^\r\n]*)', info, re.M)
     revision = m.group(1).strip() if m else ''
     kind = classify(cfw=(root/'CFW').exists(), revision=revision,
-                    remix=any((root/n).exists() for n in ('.astrapod-zx300', 'ZX300-Remix-Backups')))
+                    remix=any((root/n).exists() for n in ('.zx300a', 'ZX300-Remix-Backups')))
     return {'mode': 'storage', 'drive': drive, 'model_id': model, 'model': shared.MODEL_IDS[model],
             'identity': serial, 'kind': kind, 'revision': revision, 'revert_dir': str(root/'CFW/StockRevert') if (root/'CFW/StockRevert').is_dir() else ''}
 

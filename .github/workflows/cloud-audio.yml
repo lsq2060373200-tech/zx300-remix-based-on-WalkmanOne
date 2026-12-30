@@ -77,7 +77,7 @@ jobs:
       - name: Native status and playback regression
         run: |
           cc -std=c11 -O1 -Wall -Wextra -Wno-misleading-indentation -Ibuild/audio-test-deps tools/native-cloud/test_service.c build/audio-test-deps/cJSON.c build/audio-test-deps/qrcodegen.c -lm -lrt -o build/test-service
-          sudo install -d -m 777 /data/rockbox-zx300/network /contents/.astrapod-zx300/cloud
+          sudo install -d -m 777 /data/rockbox-zx300/network /contents/.zx300a/cloud
           build/test-service
           cc -std=c11 -O1 -UNDEBUG -Ibuild/audio-test-deps tools/native-cloud/test_music_library.c build/audio-test-deps/cJSON.c build/audio-test-deps/qrcodegen.c -lm -lrt -o build/test-music-library
           runner="$PWD/build/test-music-library"

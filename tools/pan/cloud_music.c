@@ -50,7 +50,7 @@
 #define ROOT "/tmp/zx300-pan-r22"
 #endif
 #ifndef CACHE
-#define CACHE "/contents/.astrapod-zx300/cloud"
+#define CACHE "/contents/.zx300a/cloud"
 #endif
 #ifndef ACCOUNT
 #define ACCOUNT "/data/rockbox-zx300/cloud-account"

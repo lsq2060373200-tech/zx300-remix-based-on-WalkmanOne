@@ -144,10 +144,10 @@ def archive_paths(token):
     remote='/contents/ZX300-Remix-Uninstall/'+token
     paths=list(dict.fromkeys(ROOTS+SYSTEM_FILES+[WAMPY+'.zx300-original',
         'system/vendor/unknown321/bin/zxremix-enable-adb.sh','data/rockbox-zx300','data/zx300-remix-first',
-        'contents/.astrapod-zx300','contents/ZX300-Remix-Backups','contents/ZX300-Remix-Bootstrap-Backup',
+        'contents/.zx300a','contents/ZX300-Remix-Backups','contents/ZX300-Remix-Bootstrap-Backup',
         'contents/.zx300-remix-setup-token','contents/ZX300_REMIX_DISABLE']))
     # Move the whole AstraPod directory once, including fonts and private caches.
-    paths=[p for p in paths if p!='contents/.astrapod-zx300/fonts-r14']
+    paths=[p for p in paths if p!='contents/.zx300a/fonts-r14']
     pairs=[]
     for index,path in enumerate(paths):
         mount=path.split('/')[0]

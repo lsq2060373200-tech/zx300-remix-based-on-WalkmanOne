@@ -57,7 +57,7 @@ unbounded reboot loop. `failed` is sticky until manually cleared.
 ## Verification (2026-12-22)
 
 - Online NetEase song id `3463351609`, real stream
-  `/contents/.astrapod-zx300/cloud/stream-3463351609-1231.mp3`:
+  `/contents/.zx300a/cloud/stream-3463351609-1231.mp3`:
   `bridge=OK cur=7000 total=228153 cloud=1`; cloud status reported
   `savedAccount=true`, `sourceQuality=exhigh`, and the player process used the
   bridge helper.

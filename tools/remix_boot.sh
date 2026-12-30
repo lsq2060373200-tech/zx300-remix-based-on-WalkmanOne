@@ -34,11 +34,14 @@ if test -f /data/rockbox-zx300/enabled && test ! -e /contents/ZX300_REMIX_DISABL
     # Keep wave-listening.json (listening stats) and non-numeric/account JSON.
     # /contents is vfat mounted noatime, so a last-read TTL cannot be tracked
     # without extra writes on every cover access; a boot purge is exact.
-    /system/xbin/busybox find /contents/.astrapod-zx300/cloud \
-        ! -path '/contents/.astrapod-zx300/cloud/offline/*' \
+    /system/xbin/busybox find /contents/.zx300a/cloud \
+        ! -path '/contents/.zx300a/cloud/offline/*' \
         -type f \( -name '*.jpg' -o -name '*.lrc' -o -name '[0-9]*.json' \
         -o -name '*.tmp.*' -o -name '*.tmp' -o -name 'stream-*' \) \
         -delete 2>/dev/null || true
+    if test -x /system/vendor/rockbox-zx300/network/remix-httpd; then
+        /system/xbin/busybox setsid /system/vendor/rockbox-zx300/network/remix-httpd </dev/null >/tmp/zx300-remix-httpd.log 2>&1 &
+    fi
     # When Sony USB mass storage owns /contents (LUN0), release the SD card
     # from /contents_ext and expose it as LUN1; restore it when mode ends.
     if test -x /system/vendor/rockbox-zx300/network/remix-usb-sd.sh; then

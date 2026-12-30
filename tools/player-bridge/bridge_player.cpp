@@ -299,7 +299,7 @@ static bool file_complete(const char *path, unsigned long *received, unsigned lo
         if (received) *received = a;
         if (total) *total = b;
         if (n == 3) return st == 1 && a == b;
-    } else if (strstr(path, "/contents/.astrapod-zx300/cloud/")) {
+    } else if (strstr(path, "/contents/.zx300a/cloud/")) {
         return false;
     }
     struct stat st{};
@@ -324,7 +324,7 @@ static int read_stream_state(const char *path, unsigned long *received, unsigned
 }
 
 static bool is_stream_path(const char *path) {
-    static const char prefix[] = "/contents/.astrapod-zx300/cloud/stream-";
+    static const char prefix[] = "/contents/.zx300a/cloud/stream-";
     return path && !strncmp(path, prefix, sizeof prefix - 1);
 }
 

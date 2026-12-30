@@ -6,7 +6,7 @@ BASE=/system/vendor/rockbox-zx300
 STATE=/data/rockbox-zx300
 ROOT=/tmp/zx300-ui
 LOCK=/tmp/zx300-launch-session
-LIBRARY=/contents/.astrapod-zx300
+LIBRARY=/contents/.zx300a
 # The local full AstraPod payload is larger than the stock 32M /tmp.
 $B mount -o remount,size=96M /tmp 2>/dev/null || true
 # Walkman One may export internal storage; only reconfigure USB when it is

@@ -19,7 +19,7 @@
 #define NROOT "/tmp/zx300-native-cloud"
 #endif
 #ifndef NCACHE
-#define NCACHE "/contents/.astrapod-zx300/cloud"
+#define NCACHE "/contents/.zx300a/cloud"
 #ifndef NETEASE_MUSIC_ROOT
 #define NETEASE_MUSIC_ROOT "/contents/MUSIC"
 #endif

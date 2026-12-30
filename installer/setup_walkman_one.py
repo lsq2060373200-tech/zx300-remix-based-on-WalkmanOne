@@ -174,7 +174,7 @@ def run(a):
  if not state:
   root=volume(a.drive,base);drive=str(root)[:2];mid=model(tool,drive)
   identity=usb_serial(tool,drive)
-  for n in ['.astrapod-zx300','ZX300-Remix-Backups','ZX300-Remix-Bootstrap-Backup']:
+  for n in ['.zx300a','ZX300-Remix-Backups','ZX300-Remix-Bootstrap-Backup']:
    require(not (root/n).exists(),'An existing Remix/bootstrap environment is present; use its existing updater or resume its setup journal.')
   backup=a.stock_backup
   skip_system_backup=getattr(a,'skip_system_backup',False) is True
