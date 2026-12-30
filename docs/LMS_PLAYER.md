@@ -50,7 +50,7 @@ HELO 能力按顺序 `dsf,dff,wav,alc,flc,mp3`（顺序决定 LMS 选哪个转�
 
 安装位置：
 
-- `/system/vendor/rockbox-zx300/network/lms-player`（255,512 字节，SHA-256 `bad657066a2c48afde3bd98aa9c572f066703fb15707b18d4d11d771502b406a`）
+- `/system/vendor/rockbox-zx300/network/lms-player`（255,256 字节，SHA-256 `a95b8e69f23faeda854cd7eb87112435d8d7c592f45bc6071d32a6196301d79b`）
 - `/system/vendor/rockbox-zx300/libzx300_player_bridge.so`（313,864 字节，SHA-256 `db159b031f8847ff47d96f7b21bc1f44f545019e579bab7be6c47f482a97906e`；`TAKEOVER <url> format=<ext>`）
 - `/system/vendor/rockbox-zx300/sony-cloud-body.js`（未变，`eeb2339ab4e1aa379153e3ca6b3c4ce3563130d567ee3427f09fc1b065439c5e`）
 - `/system/vendor/rockbox-zx300/sony-cloud-entry.sh`（未变，`94f5ae3fe4c8dd55b7d6b5de8f8bd1fd31b6504c146cff35d728b6d17d9c6e52`）

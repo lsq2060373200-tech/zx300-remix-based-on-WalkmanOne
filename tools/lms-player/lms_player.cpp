@@ -441,47 +441,34 @@ static bool native_ext_supported(const std::string &ext) {
 }
 
 static bool stream_format_for(char format, char psize, char endian,
-                              std::string &ext, std::string &mime) {
+                              std::string &ext) {
     switch (format) {
     case 'f':
         ext = "flac";
-        mime = "audio/flac";
         return true;
     case 'm':
         ext = "mp3";
-        mime = "audio/mpeg";
         return true;
     case 'd':
-        if (psize == '1') {
-            ext = "dff";
-            mime = "audio/dff";
-        } else {
-            ext = "dsf";
-            mime = "audio/dsf";
-        }
+        ext = (psize == '1') ? "dff" : "dsf";
         return true;
     case 'p':
         if (endian == '0') {
             ext = "aif";
-            mime = "audio/aiff";
         } else if (endian == '1') {
             ext = "wav";
-            mime = "audio/wav";
         } else {
             return false;
         }
         return true;
     case 'l':
         ext = "m4a";
-        mime = "audio/mp4";
         return true;
     case 'a':
         ext = "aac";
-        mime = "audio/aac";
         return true;
     case 'o':
         ext = "ogg";
-        mime = "audio/ogg";
         return true;
     default:
         return false;
@@ -577,8 +564,8 @@ static void process_takeover_result() {
 static bool start_stream(const std::string &header, uint32_t ip_be,
                          uint16_t port_be, char format, char psize, char endian) {
     close_stream(g_bridge_active ? false : true);
-    std::string ext, mime;
-    if (!stream_format_for(format, psize, endian, ext, mime)) {
+    std::string ext;
+    if (!stream_format_for(format, psize, endian, ext)) {
         logf_("unsupported SlimProto format %c psize=%c endian=%c", format, psize,
               endian);
         send_stat("STMn", 0);
