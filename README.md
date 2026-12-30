@@ -76,7 +76,7 @@
 | 播放 / 音效 | `libzx300_player_bridge.so` 在 `HgrmMediaPlayerApp` 内接管库存 PlayerService/SoundService；音效页使用库存 `EffectCtrlDmp` 的 DSEE HX Custom、Dynamic Normalizer、EQ10Band、DC Phase、Vinyl、直接源（Source Direct）；直接源计入网易云独立音效配置，开启时绕过全部 DSP，其他音效开关会关闭直接源；当前为 VPT-free。`network/cloud-player` 是 bridge 协议 helper；旧 C PCM 播放器（`cloud-player.pcm`）与 R25.7 本地 DSEE 回退源码已移除 |
 | 曲库刷新 | `sony-db-scan` 在线刷新 Sony MediaStore 曲库，不重启服务框架 |
 | USB 大容量存储 | 进入 Sony USB 大容量存储模式时，自动把 SD 卡从 `/contents_ext` 释放并以 LUN1 和内部存储（LUN0）一起导出；退出模式后清空 LUN1，由系统重新挂载 SD 卡。导出期间播放器无法访问 SD 卡，退出后自动恢复。 |
-| 网络 | WiFi 管理（WiFi 模块与 `/data/wifi-zx300`，QML 可扫描/连接/忘记网络）；WiFi 组件二进制不提交仓库，发布包按 [WiFi 许可方案](docs/WIFI_LICENSE.md) 附带 GPL-2.0、第三方通知和源码提供说明；休眠后网关检查失败会自动复位芯片并重连已保存网络 |
+| 网络 | WiFi 管理（WiFi 模块与 `/data/wifi-zx300`，QML 可扫描/连接/忘记网络）；开机只加载 WiFi 模块、不自动连接，进入网易云或文件共享页后按需连接；WiFi 组件二进制不提交仓库，发布包按 [WiFi 许可方案](docs/WIFI_LICENSE.md) 附带 GPL-2.0、第三方通知和源码提供说明；休眠后网关检查失败会自动复位芯片并重连已保存网络 |
 
 在网易云的「音乐」页，点「收藏与发现」下的「每日推荐」。连接 WiFi 或手机热点并登录后，播放器会直接从网易云获取当天为你推荐的歌曲。点歌名播放，也可用「播放全部」或「封面浏览」。推荐超过 20 首时，按现有播放队列容量分页，点「播放本页」播放当前页，在列表底部用上一页/可修改页码/下一页翻页。重新打开「每日推荐」会重新获取列表。
 

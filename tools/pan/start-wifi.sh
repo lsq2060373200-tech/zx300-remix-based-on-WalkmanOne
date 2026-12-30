@@ -1,13 +1,16 @@
 #!/system/bin/sh
 # One-shot Wi-Fi bring-up for ZX300A, using the WiFi modules.
-# Started in the background by remix-boot.sh (or a legacy Wampy boot wrapper);
-# logs to /data/wifi-zx300/boot.log. Requires the WiFi module/userland files
-# described in docs/CURRENT_INSTALL.md.
+# `prepare` only loads the modules and never associates; wifictl.sh powers on
+# and connects on demand. A bare invocation keeps the legacy connect behavior.
+# Started in the background by remix-boot.sh; logs to
+# /data/wifi-zx300/boot.log. Requires the WiFi module/userland files described
+# in docs/CURRENT_INSTALL.md.
 B=/system/xbin/busybox
 D=/data/wifi-zx300
 R=/tmp/cinder-wifi
 T=/tmp/wifi
 L=$D/boot.log
+MODE=${1:-connect}
 exec >>"$L" 2>&1
 echo "=== $(date) start-wifi ==="
 
@@ -46,6 +49,11 @@ done
 if [ ! -e /dev/wmtWifi ]; then
     echo "no /dev/wmtWifi"
     exit 1
+fi
+if [ "$MODE" = "prepare" ]; then
+    rm -f "$GUARD" 2>/dev/null || true
+    echo "wifi modules prepared; association deferred"
+    exit 0
 fi
 
 echo 1 > /dev/wmtWifi

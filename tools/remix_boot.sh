@@ -11,8 +11,10 @@ if test -x /system/vendor/rockbox-zx300/network/state; then
 fi
 if test -f /data/wifi-zx300/start-wifi.sh; then
     # A transient WMT failure must not disable Wi-Fi until a manual marker removal.
+    # Boot only loads the WiFi modules. Association and DHCP are done on
+    # demand by wifictl.sh (NetEase entry or the file-sharing page).
     /system/xbin/busybox rm -f /data/wifi-zx300/attempted 2>/dev/null || true
-    /system/xbin/busybox sh /data/wifi-zx300/start-wifi.sh </dev/null >/data/wifi-zx300/boot.log 2>&1 &
+    /system/xbin/busybox sh /data/wifi-zx300/start-wifi.sh prepare </dev/null >/data/wifi-zx300/boot.log 2>&1 &
 fi
 if test -f /data/rockbox-zx300/enabled && test ! -e /contents/ZX300_REMIX_DISABLE; then
     # Walkman One may export internal storage; only reconfigure USB when

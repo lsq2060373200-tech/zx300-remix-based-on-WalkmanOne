@@ -29,7 +29,7 @@ flowchart TD
 
 ## 网络与账户
 
-- WiFi 界面通过 `/system/vendor/rockbox-zx300/network/wifictl.sh` 和 `/data/wifi-zx300/start-wifi.sh` 工作；WiFi 内核模块/用户态由 WiFi 组件提供。WiFi 组件二进制不提交本仓库，GitHub release 按 [WiFi 组件与许可声明](WIFI_LICENSE.md) 携带 GPL-2.0、第三方通知和源码提供说明后分发。`/data/wifi-zx300/wpa.conf` 保存用户自己的网络配置，不提交到仓库。
+- WiFi 界面通过 `/system/vendor/rockbox-zx300/network/wifictl.sh` 和 `/data/wifi-zx300/start-wifi.sh` 工作；开机时 `start-wifi.sh prepare` 仅加载模块，不自动关联，连接由 `wifictl.sh` 按需完成；WiFi 内核模块/用户态由 WiFi 组件提供。WiFi 组件二进制不提交本仓库，GitHub release 按 [WiFi 组件与许可声明](WIFI_LICENSE.md) 携带 GPL-2.0、第三方通知和源码提供说明后分发。`/data/wifi-zx300/wpa.conf` 保存用户自己的网络配置，不提交到仓库。
 - 蓝牙 PAN 代码仍保留在源码中；当前参考配置使用 WiFi。
 - 账号登录、验证和 Cookie 由使用者自己完成，仓库不提供共享账号。
 
