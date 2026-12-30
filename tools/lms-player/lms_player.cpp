@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: MIT
-// SlimProto player adapter for the ZX300A.  It receives an encoded stream
-// from LMS, writes it to a growing file on /contents, and hands that file to
-// the stock Sony PlayerService bridge as a local HTTP URL.  It never decodes
-// audio and does not own the bridge or PlayerService.
+// SlimProto control adapter for the ZX300A.  It registers with LMS as
+// ZX300A-LMS and hands the stock PlayerService, through the in-app bridge, a
+// direct LMS track URL with Content-Length.  It never decodes audio, never
+// serves a local HTTP proxy and does not own PlayerService.
 #include <arpa/inet.h>
 #include <cctype>
 #include <cerrno>
@@ -20,11 +20,13 @@
 #include <strings.h>
 #include <sys/socket.h>
 #include <sys/stat.h>
+#include <sys/time.h>
 #include <sys/types.h>
 #include <sys/un.h>
 #include <unistd.h>
 
-#include <algorithm>
+#include <atomic>
+#include <mutex>
 #include <string>
 #include <thread>
 #include <vector>
@@ -32,7 +34,6 @@
 static const char *BRIDGE_SOCKET = "/tmp/zx300-walkman-player.sock";
 static const char *STATUS_PATH = "/tmp/lms-player.status";
 static const char *LOG_PATH = "/tmp/lms-player.log";
-static const char *STREAM_DIR = "/contents/.zx300a/lms";
 static const char *PLAYER_NAME = "ZX300A-LMS";
 
 static const uint8_t kMac[6] = {0x02, 0x08, 0x22, 0x94, 0xc9, 0xfc};
@@ -40,33 +41,33 @@ static std::string g_lms_host = "192.168.1.186";
 static int g_lms_port = 3483;
 static struct in_addr g_lms_addr {};
 static int g_lms_fd = -1;
-static int g_http_fd = -1;
-static int g_file_fd = -1;
 static volatile sig_atomic_t g_stop = 0;
 
-static char g_stream_file[700] = "";
-static std::string g_prev_file;
-static unsigned long long g_stream_total = 0;
-static unsigned long long g_received = 0;
-static unsigned long long g_need = 0;
-static char g_stream_type[32] = "audio/flac";
-static int g_http_port = 0;
-static std::string g_http_headers;
-static bool g_http_headers_done = false;
-static bool g_eof = false;
+static std::atomic<int> g_generation{0};
+static std::atomic<int> g_takeover_attempt_gen{0};
+static std::mutex g_takeover_mu;
+static int g_takeover_done_gen = 0;
+static bool g_takeover_done_ok = false;
+static bool g_takeover_done_valid = false;
+static std::atomic<int> g_takeover_kind{0}; // 1 = /music/<id>/download, 2 = /stream
+
 static bool g_ready = false;
 static bool g_bridge_active = false;
+static bool g_sent_stmc = false;
 static bool g_paused = false;
 static bool g_sent_stmd = false;
-static uint64_t g_eof_ms = 0;
-static uint64_t g_track_start_ms = 0;
+static std::string g_stream_ext = "flac";
+static std::string g_fallback_url;
+static std::string g_fallback_ext;
+static int g_last_cur = -1;
+static uint64_t g_last_cur_ms = 0;
+static int g_lms_duration_ms = 0;
 static uint64_t g_last_heartbeat = 0;
 static uint32_t g_server_ts_raw = 0;
 static std::vector<uint8_t> g_lms_rx;
 
 static std::string g_status_state = "waiting";
 static std::string g_status_detail = "waiting for LMS";
-static std::string g_status_title = "";
 
 static void logf_(const char *fmt, ...) {
     char msg[512];
@@ -119,10 +120,6 @@ static void put32(uint8_t *p, size_t off, uint32_t v) {
     p[off + 1] = (uint8_t)(v >> 16);
     p[off + 2] = (uint8_t)(v >> 8);
     p[off + 3] = (uint8_t)v;
-}
-static uint32_t get32(const uint8_t *p) {
-    return ((uint32_t)p[0] << 24) | ((uint32_t)p[1] << 16) |
-           ((uint32_t)p[2] << 8) | (uint32_t)p[3];
 }
 
 static bool send_all(int fd, const uint8_t *p, size_t n) {
@@ -196,115 +193,6 @@ static bool bridge_status(int *cur, int *dur, int *cloud, int *paused) {
     return true;
 }
 
-static void stream_http_connection(int c) {
-    struct timeval tv {2, 0};
-    setsockopt(c, SOL_SOCKET, SO_RCVTIMEO, &tv, sizeof tv);
-    char req[4096];
-    size_t used = 0;
-    while (used + 1 < sizeof req) {
-        ssize_t n = recv(c, req + used, sizeof req - 1 - used, 0);
-        if (n <= 0) break;
-        used += (size_t)n;
-        req[used] = 0;
-        if (strstr(req, "\r\n\r\n")) break;
-    }
-    if (!used || !g_stream_file[0]) { close(c); return; }
-    char first[256] = {0};
-    sscanf(req, "%255[^\r\n]", first);
-    int head = !strncmp(first, "HEAD ", 5);
-    long long total = (long long)g_stream_total;
-    long long start = 0, end = total - 1;
-    const char *rp = strstr(req, "Range: bytes=");
-    if (!rp) rp = strstr(req, "range: bytes=");
-    if (rp) {
-        rp += 13;
-        char *dash = nullptr;
-        long long a = strtoll(rp, &dash, 10);
-        if (dash && *dash == '-') {
-            start = a;
-            if (dash[1] >= '0' && dash[1] <= '9') end = strtoll(dash + 1, nullptr, 10);
-        }
-    }
-    if (start < 0) start = 0;
-    if (end >= total) end = total - 1;
-    if (total <= 0 || start > end || start >= total) {
-        const char *b = "HTTP/1.0 416 Range Not Satisfiable\r\nConnection: close\r\n\r\n";
-        send(c, b, strlen(b), MSG_NOSIGNAL);
-        close(c);
-        return;
-    }
-    bool partial = (start > 0 || end != total - 1);
-    char hdr[512];
-    int hn;
-    if (partial)
-        hn = snprintf(hdr, sizeof hdr,
-                      "HTTP/1.0 206 Partial Content\r\nContent-Type: %s\r\nContent-Length: %lld\r\n"
-                      "Content-Range: bytes %lld-%lld/%lld\r\nAccept-Ranges: bytes\r\nConnection: close\r\n\r\n",
-                      g_stream_type, end - start + 1, start, end, total);
-    else
-        hn = snprintf(hdr, sizeof hdr,
-                      "HTTP/1.0 200 OK\r\nContent-Type: %s\r\nContent-Length: %lld\r\n"
-                      "Accept-Ranges: bytes\r\nConnection: close\r\n\r\n",
-                      g_stream_type, total);
-    if (hn > 0) send(c, hdr, (size_t)hn, MSG_NOSIGNAL);
-    if (head) { close(c); return; }
-    int fd = open(g_stream_file, O_RDONLY);
-    if (fd < 0) { close(c); return; }
-    char buf[65536];
-    long long off = start;
-    while (off <= end && !g_stop) {
-        struct stat st;
-        if (fstat(fd, &st)) break;
-        long long avail = (long long)st.st_size;
-        if (avail <= off) { nap_ms(20); continue; }
-        long long want = end + 1 - off;
-        if (want > avail - off) want = avail - off;
-        if (want > (long long)sizeof buf) want = (long long)sizeof buf;
-        ssize_t n = pread(fd, buf, (size_t)want, (off_t)off);
-        if (n <= 0) { nap_ms(20); continue; }
-        ssize_t sent = 0;
-        while (sent < n) {
-            ssize_t w = send(c, buf + sent, (size_t)(n - sent), MSG_NOSIGNAL);
-            if (w <= 0) { close(fd); close(c); return; }
-            sent += w;
-        }
-        off += n;
-    }
-    close(fd);
-    close(c);
-}
-
-static bool start_http_server() {
-    if (g_http_port > 0) return true;
-    int fd = socket(AF_INET, SOCK_STREAM, 0);
-    if (fd < 0) return false;
-    int one = 1;
-    setsockopt(fd, SOL_SOCKET, SO_REUSEADDR, &one, sizeof one);
-    struct sockaddr_in a {};
-    a.sin_family = AF_INET;
-    a.sin_port = 0;
-    a.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
-    if (bind(fd, (struct sockaddr *)&a, sizeof a) || listen(fd, 8)) {
-        close(fd);
-        return false;
-    }
-    socklen_t alen = sizeof a;
-    if (getsockname(fd, (struct sockaddr *)&a, &alen)) { close(fd); return false; }
-    g_http_port = ntohs(a.sin_port);
-    std::thread([fd]() {
-        for (;;) {
-            int c = accept(fd, nullptr, nullptr);
-            if (c < 0) {
-                if (errno == EINTR) continue;
-                break;
-            }
-            std::thread(stream_http_connection, c).detach();
-        }
-    }).detach();
-    logf_("streaming HTTP listening on 127.0.0.1:%d", g_http_port);
-    return true;
-}
-
 static void send_stat(const char *event, uint32_t server_ts_raw) {
     if (g_lms_fd < 0) return;
     uint8_t p[61];
@@ -312,14 +200,8 @@ static void send_stat(const char *event, uint32_t server_ts_raw) {
     memcpy(p, "STAT", 4);
     put32(p, 4, 53);
     memcpy(p + 8, event, 4);
-    put32(p, 15, (uint32_t)std::min<unsigned long long>(g_stream_total, 0xffffffffu));
-    put32(p, 19, (uint32_t)std::min<unsigned long long>(g_received, 0xffffffffu));
-    put32(p, 23, (uint32_t)(g_received >> 32));
-    put32(p, 27, (uint32_t)g_received);
     put16(p, 31, 0xffff);
     put32(p, 33, (uint32_t)now_ms());
-    put32(p, 37, 0);
-    put32(p, 41, 0);
     int cur = 0, dur = 0, cloud = 0, paused = 0;
     if (bridge_status(&cur, &dur, &cloud, &paused)) {
         if (cur > 0) put32(p, 45, (uint32_t)(cur / 1000));
@@ -330,19 +212,13 @@ static void send_stat(const char *event, uint32_t server_ts_raw) {
     send_all(g_lms_fd, p, sizeof p);
 }
 
-static void send_resp(const std::string &header) {
-    if (g_lms_fd < 0) return;
-    uint8_t h[8];
-    memset(h, 0, sizeof h);
-    memcpy(h, "RESP", 4);
-    put32(h, 4, (uint32_t)header.size());
-    send_all(g_lms_fd, h, sizeof h);
-    if (!header.empty())
-        send_all(g_lms_fd, (const uint8_t *)header.data(), header.size());
-}
-
 static void send_helo() {
-    std::string caps = "flc,mp3,Model=squeezelite,ModelName=";
+    // Order matters: this LMS picks the first matching conversion profile in
+    // the order codecs are declared, so native formats must come before
+    // transcode targets. flc must precede aif because flc->aif exists;
+    // advertising aif would make every FLAC track transcode to AIFF.
+    // dsf/dff/wav/alc are LMS content-type names (not "dsd"/"pcm").
+    std::string caps = "dsf,dff,wav,alc,flc,mp3,Model=squeezelite,ModelName=";
     caps += PLAYER_NAME;
     caps += ",AccuratePlayPoints=1,HasDigitalOut=1,MaxSampleRate=192000,Firmware=remix-lms-1";
     std::vector<uint8_t> p(44 + caps.size(), 0);
@@ -367,215 +243,374 @@ static void send_helo() {
     send_all(g_lms_fd, s.data(), s.size());
 }
 
-static void unlink_file(const std::string &path) {
-    if (!path.empty()) unlink(path.c_str());
+static void send_stmc_once() {
+    if (!g_sent_stmc) {
+        send_stat("STMc", 0);
+        g_sent_stmc = true;
+    }
 }
 
 static void close_stream(bool restore) {
-    if (g_http_fd >= 0) { close(g_http_fd); g_http_fd = -1; }
-    if (g_file_fd >= 0) { close(g_file_fd); g_file_fd = -1; }
-    if (restore) {
-        if (g_bridge_active) {
-            bridge_command("RESTORE");
-            g_bridge_active = false;
-        }
-        if (g_stream_file[0]) unlink_file(g_stream_file);
-        unlink_file(g_prev_file);
-        g_prev_file.clear();
-    } else if (g_bridge_active) {
-        if (g_stream_file[0]) g_prev_file = g_stream_file;
-    } else {
-        if (g_stream_file[0]) unlink_file(g_stream_file);
+    if (restore && g_bridge_active) {
+        bridge_command("RESTORE");
+        g_bridge_active = false;
     }
-    g_stream_file[0] = 0;
-    g_received = 0;
-    g_stream_total = 0;
-    g_need = 0;
-    g_http_headers.clear();
-    g_http_headers_done = false;
-    g_eof = false;
+    g_generation++;
     g_ready = false;
+    g_sent_stmc = false;
     g_paused = false;
     g_sent_stmd = false;
     g_server_ts_raw = 0;
+    g_last_cur = -1;
+    g_last_cur_ms = 0;
+    g_lms_duration_ms = 0;
+    g_fallback_url.clear();
+    g_fallback_ext.clear();
+    g_takeover_kind.store(0);
 }
 
-static void cleanup_prev_file() {
-    if (!g_prev_file.empty()) {
-        unlink_file(g_prev_file);
-        g_prev_file.clear();
-    }
-}
-
-static bool connect_http(const std::string &header, uint32_t ip_be, uint16_t port_be) {
+// ── LMS track metadata (JSON-RPC) ───────────────────────────────────────────
+// LMS moves playlist_cur_index to the new streaming track only after it gets
+// STMs, so the track lookup below is done after the adapter has sent STMs.
+static std::string lms_web_post(int port, const std::string &body) {
+    std::string out;
+    int fd = socket(AF_INET, SOCK_STREAM, 0);
+    if (fd < 0) return out;
+    struct timeval tv {2, 0};
+    setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &tv, sizeof tv);
+    setsockopt(fd, SOL_SOCKET, SO_SNDTIMEO, &tv, sizeof tv);
     struct sockaddr_in a {};
     a.sin_family = AF_INET;
-    a.sin_port = port_be;
-    a.sin_addr.s_addr = ip_be ? ip_be : g_lms_addr.s_addr;
-    int fd = socket(AF_INET, SOCK_STREAM, 0);
-    if (fd < 0) return false;
-    if (connect(fd, (struct sockaddr *)&a, sizeof a) < 0) {
+    a.sin_port = htons((uint16_t)(port > 0 ? port : 9000));
+    a.sin_addr.s_addr = g_lms_addr.s_addr;
+    if (!a.sin_addr.s_addr || connect(fd, (struct sockaddr *)&a, sizeof a) < 0) {
         close(fd);
+        return out;
+    }
+    int hp = port > 0 ? port : 9000;
+    char hdr[512];
+    int hn = snprintf(hdr, sizeof hdr,
+                      "POST /jsonrpc.js HTTP/1.0\r\nHost: %s:%d\r\n"
+                      "Content-Type: application/json\r\nContent-Length: %zu\r\n"
+                      "Connection: close\r\n\r\n",
+                      g_lms_host.c_str(), hp, body.size());
+    if (hn <= 0 || !send_all(fd, (const uint8_t *)hdr, (size_t)hn) ||
+        !send_all(fd, (const uint8_t *)body.data(), body.size())) {
+        close(fd);
+        return out;
+    }
+    char buf[4096];
+    while (out.size() < 65536) {
+        ssize_t r = recv(fd, buf, sizeof buf, 0);
+        if (r <= 0) break;
+        out.append(buf, (size_t)r);
+    }
+    close(fd);
+    size_t p = out.find("\r\n\r\n");
+    if (p == std::string::npos) return "";
+    return out.substr(p + 4);
+}
+
+static unsigned long long lms_json_u64(const std::string &json, const char *key) {
+    std::string pat = std::string("\"") + key + "\"";
+    size_t p = json.find(pat);
+    if (p == std::string::npos) return 0;
+    p = json.find(':', p + pat.size());
+    if (p == std::string::npos) return 0;
+    ++p;
+    while (p < json.size() &&
+           (json[p] == ' ' || json[p] == '\t' || json[p] == '\r' ||
+            json[p] == '\n' || json[p] == '"'))
+        ++p;
+    unsigned long long v = 0;
+    bool any = false;
+    while (p < json.size() && json[p] >= '0' && json[p] <= '9') {
+        v = v * 10 + (unsigned long long)(json[p] - '0');
+        any = true;
+        ++p;
+    }
+    return any ? v : 0;
+}
+
+static std::string lms_json_string(const std::string &json, const char *key) {
+    std::string pat = std::string("\"") + key + "\"";
+    size_t p = json.find(pat);
+    if (p == std::string::npos) return "";
+    p = json.find(':', p + pat.size());
+    if (p == std::string::npos) return "";
+    ++p;
+    while (p < json.size() && (json[p] == ' ' || json[p] == '\t' ||
+                               json[p] == '\r' || json[p] == '\n'))
+        ++p;
+    if (p >= json.size() || json[p] != '"') return "";
+    ++p;
+    std::string out;
+    while (p < json.size()) {
+        char c = json[p++];
+        if (c == '"') break;
+        if (c == '\\' && p < json.size()) {
+            char e = json[p++];
+            switch (e) {
+            case 'n': out.push_back('\n'); break;
+            case 'r': out.push_back('\r'); break;
+            case 't': out.push_back('\t'); break;
+            case 'u':
+                out += "\\u";
+                for (int i = 0; i < 4 && p < json.size(); ++i) out.push_back(json[p++]);
+                break;
+            default: out.push_back(e); break;
+            }
+        } else {
+            out.push_back(c);
+        }
+    }
+    return out;
+}
+
+static std::string url_extension(const std::string &url) {
+    size_t q = url.find_first_of("?#");
+    std::string path = q == std::string::npos ? url : url.substr(0, q);
+    size_t slash = path.find_last_of('/');
+    std::string base = slash == std::string::npos ? path : path.substr(slash + 1);
+    size_t dot = base.find_last_of('.');
+    if (dot == std::string::npos) return "";
+    std::string ext = base.substr(dot + 1);
+    for (char &c : ext) c = (char)tolower((unsigned char)c);
+    return ext;
+}
+
+static double lms_json_double(const std::string &json, const char *key) {
+    std::string pat = std::string("\"") + key + "\"";
+    size_t p = json.find(pat);
+    if (p == std::string::npos) return 0;
+    p = json.find(':', p + pat.size());
+    if (p == std::string::npos) return 0;
+    ++p;
+    while (p < json.size() &&
+           (json[p] == ' ' || json[p] == '\t' || json[p] == '\r' ||
+            json[p] == '\n' || json[p] == '"'))
+        ++p;
+    char *end = nullptr;
+    double v = strtod(json.c_str() + p, &end);
+    return end && end != json.c_str() + p ? v : 0;
+}
+
+static void lms_current_track(int port, unsigned long long *id, std::string *ext,
+                              int *duration_ms) {
+    if (id) *id = 0;
+    if (ext) ext->clear();
+    if (duration_ms) *duration_ms = 0;
+    std::string mac;
+    char part[8];
+    for (int i = 0; i < 6; ++i) {
+        snprintf(part, sizeof part, "%s%02x", i ? ":" : "", kMac[i]);
+        mac += part;
+    }
+    std::string body = "{\"id\":1,\"method\":\"slim.request\",\"params\":[\"" +
+                       mac + "\",[\"status\",\"-\",\"1\",\"tags:u\"]]}";
+    std::string json = lms_web_post(port, body);
+    if (json.empty()) return;
+    if (duration_ms) {
+        double dur = lms_json_double(json, "duration");
+        if (dur > 0) *duration_ms = (int)(dur * 1000.0 + 0.5);
+    }
+    // The top-level envelope also has an "id"; only look inside playlist_loop.
+    size_t loop = json.find("\"playlist_loop\"");
+    if (loop == std::string::npos) return;
+    std::string loop_json = json.substr(loop);
+    if (id) *id = lms_json_u64(loop_json, "id");
+    if (ext) *ext = url_extension(lms_json_string(loop_json, "url"));
+}
+
+static bool native_ext_supported(const std::string &ext) {
+    return ext == "flac" || ext == "mp3" || ext == "m4a" || ext == "dsf" ||
+           ext == "dff" || ext == "wav" || ext == "aif" || ext == "aiff" ||
+           ext == "ape";
+}
+
+static bool stream_format_for(char format, char psize, char endian,
+                              std::string &ext, std::string &mime) {
+    switch (format) {
+    case 'f':
+        ext = "flac";
+        mime = "audio/flac";
+        return true;
+    case 'm':
+        ext = "mp3";
+        mime = "audio/mpeg";
+        return true;
+    case 'd':
+        if (psize == '1') {
+            ext = "dff";
+            mime = "audio/dff";
+        } else {
+            ext = "dsf";
+            mime = "audio/dsf";
+        }
+        return true;
+    case 'p':
+        if (endian == '0') {
+            ext = "aif";
+            mime = "audio/aiff";
+        } else if (endian == '1') {
+            ext = "wav";
+            mime = "audio/wav";
+        } else {
+            return false;
+        }
+        return true;
+    case 'l':
+        ext = "m4a";
+        mime = "audio/mp4";
+        return true;
+    case 'a':
+        ext = "aac";
+        mime = "audio/aac";
+        return true;
+    case 'o':
+        ext = "ogg";
+        mime = "audio/ogg";
+        return true;
+    default:
         return false;
     }
-    std::string req = header;
-    if (req.size() < 4 || req.find("\r\n\r\n") == std::string::npos) req += "\r\n\r\n";
-    if (!send_all(fd, (const uint8_t *)req.data(), req.size())) {
-        close(fd);
-        return false;
+}
+
+static std::string build_stream_url(const std::string &header, uint32_t ip_be,
+                                    uint16_t port_be) {
+    size_t eol = header.find('\r');
+    std::string first =
+        header.substr(0, eol == std::string::npos ? header.size() : eol);
+    size_t sp1 = first.find(' ');
+    if (sp1 == std::string::npos) return "";
+    size_t sp2 = first.find(' ', sp1 + 1);
+    if (sp2 == std::string::npos) return "";
+    std::string path = first.substr(sp1 + 1, sp2 - sp1 - 1);
+    if (path.empty()) return "";
+    if (path.compare(0, 7, "http://") == 0 || path.compare(0, 8, "https://") == 0)
+        return path;
+    if (path[0] != '/') return "";
+    uint32_t ip = ip_be ? ip_be : g_lms_addr.s_addr;
+    struct in_addr ia;
+    ia.s_addr = ip;
+    char ipstr[INET_ADDRSTRLEN];
+    if (!inet_ntop(AF_INET, &ia, ipstr, sizeof ipstr) || !ip) return "";
+    int port = port_be ? (int)ntohs(port_be) : 9000;
+    return std::string("http://") + ipstr + ":" + std::to_string(port) + path;
+}
+
+static void record_takeover_result(int gen, bool ok) {
+    std::lock_guard<std::mutex> lk(g_takeover_mu);
+    if (gen >= g_takeover_done_gen) {
+        g_takeover_done_gen = gen;
+        g_takeover_done_ok = ok;
+        g_takeover_done_valid = true;
     }
-    g_http_fd = fd;
-    return true;
+}
+
+static void start_takeover(const std::string &url, const std::string &ext, int kind) {
+    int gen = g_generation.load();
+    g_takeover_attempt_gen.store(gen);
+    g_takeover_kind.store(kind);
+    g_stream_ext = ext;
+    logf_("TAKEOVER request %s format=%s kind=%d", url.c_str(), ext.c_str(), kind);
+    std::string cmd = "TAKEOVER " + url + " format=" + ext;
+    std::thread([cmd, gen]() {
+        bool ok = bridge_command(cmd.c_str());
+        record_takeover_result(gen, ok);
+    }).detach();
+}
+
+static void process_takeover_result() {
+    int gen = 0;
+    bool ok = false;
+    {
+        std::lock_guard<std::mutex> lk(g_takeover_mu);
+        if (!g_takeover_done_valid) return;
+        gen = g_takeover_done_gen;
+        ok = g_takeover_done_ok;
+        g_takeover_done_valid = false;
+    }
+    if (g_takeover_attempt_gen.load() == gen) g_takeover_attempt_gen.store(0);
+    if (gen != g_generation.load()) {
+        logf_("stale TAKEOVER result %d generation %d/%d", ok ? 1 : 0, gen,
+              g_generation.load());
+        return;
+    }
+    int kind = g_takeover_kind.exchange(0);
+    if (ok) {
+        g_ready = true;
+        g_bridge_active = true;
+        g_last_cur = -1;
+        set_status("playing", "playing through the stock Sony engine");
+        logf_("TAKEOVER OK format=%s kind=%d", g_stream_ext.c_str(), kind);
+        return;
+    }
+    if (kind == 1 && !g_fallback_url.empty()) {
+        logf_("primary track URL failed; falling back to LMS stream");
+        start_takeover(g_fallback_url, g_fallback_ext, 2);
+        return;
+    }
+    logf_("TAKEOVER failed kind=%d format=%s", kind, g_stream_ext.c_str());
+    send_stat("STMn", 0);
+    close_stream(true);
 }
 
 static bool start_stream(const std::string &header, uint32_t ip_be,
-                         uint16_t port_be, char format) {
+                         uint16_t port_be, char format, char psize, char endian) {
     close_stream(g_bridge_active ? false : true);
-    if (g_bridge_active) {
-        // The old URL remains current until the new TAKEOVER succeeds.
-        if (g_stream_file[0]) g_prev_file = g_stream_file;
-        g_stream_file[0] = 0;
-    }
-    if (format == 'f') {
-        snprintf(g_stream_file, sizeof g_stream_file, "%s/stream-%d-%llu.flac",
-                 STREAM_DIR, (int)getpid(), (unsigned long long)now_ms());
-        snprintf(g_stream_type, sizeof g_stream_type, "audio/flac");
-    } else if (format == 'm') {
-        snprintf(g_stream_file, sizeof g_stream_file, "%s/stream-%d-%llu.mp3",
-                 STREAM_DIR, (int)getpid(), (unsigned long long)now_ms());
-        snprintf(g_stream_type, sizeof g_stream_type, "audio/mpeg");
-    } else {
-        logf_("unsupported SlimProto format %c", format);
-        return false;
-    }
-    mkdir(STREAM_DIR, 0777);
-    g_file_fd = open(g_stream_file, O_WRONLY | O_CREAT | O_TRUNC, 0644);
-    if (g_file_fd < 0) {
-        logf_("open stream failed %s: %s", g_stream_file, strerror(errno));
-        return false;
-    }
-    g_received = 0;
-    g_stream_total = 0;
-    g_need = 0;
-    g_eof = false;
-    g_ready = false;
-    g_sent_stmd = false;
-    g_server_ts_raw = 0;
-    g_http_headers.clear();
-    g_http_headers_done = false;
-    g_track_start_ms = now_ms();
-    send_stat("STMf", 0);
-    if (!connect_http(header, ip_be, port_be)) {
-        logf_("LMS stream HTTP connect failed");
-        close(g_file_fd);
-        g_file_fd = -1;
-        unlink_file(g_stream_file);
-        g_stream_file[0] = 0;
+    std::string ext, mime;
+    if (!stream_format_for(format, psize, endian, ext, mime)) {
+        logf_("unsupported SlimProto format %c psize=%c endian=%c", format, psize,
+              endian);
         send_stat("STMn", 0);
         return false;
     }
-    send_stat("STMc", 0);
-    logf_("stream start file=%s type=%s", g_stream_file, g_stream_type);
+    g_fallback_url = build_stream_url(header, ip_be, port_be);
+    g_fallback_ext = ext;
+    g_ready = false;
+    g_sent_stmd = false;
+    g_paused = false;
+    g_server_ts_raw = 0;
+    g_last_cur = -1;
+    g_generation++;
+    send_stmc_once();
+    // LMS only advances playlist_cur_index after STMs, so report the track
+    // as started before asking LMS which track is being streamed. Give LMS
+    // a moment to process the STAT packet before querying JSON-RPC.
+    send_stat("STMs", 0);
+    nap_ms(120);
+
+    int webport = port_be ? (int)ntohs(port_be) : 9000;
+    unsigned long long id = 0;
+    std::string track_ext;
+    lms_current_track(webport, &id, &track_ext, &g_lms_duration_ms);
+    if (id > 0 && !track_ext.empty() && native_ext_supported(track_ext)) {
+        char ipstr[INET_ADDRSTRLEN];
+        struct in_addr ia;
+        ia.s_addr = g_lms_addr.s_addr;
+        if (inet_ntop(AF_INET, &ia, ipstr, sizeof ipstr)) {
+            std::string url = std::string("http://") + ipstr + ":" +
+                              std::to_string(webport) + "/music/" +
+                              std::to_string(id) + "/download";
+            start_takeover(url, track_ext, 1);
+            return true;
+        }
+    }
+    if (g_fallback_url.empty()) {
+        logf_("no playable LMS URL for track id=%llu ext=%s", id, track_ext.c_str());
+        send_stat("STMn", 0);
+        close_stream(true);
+        return false;
+    }
+    logf_("track URL unavailable (id=%llu ext=%s); using LMS stream",
+          id, track_ext.c_str());
+    start_takeover(g_fallback_url, ext, 2);
     return true;
 }
 
-static void parse_http_headers(const std::string &h) {
-    std::string lower = h;
-    for (char &c : lower) c = (char)tolower((unsigned char)c);
-    const char *p = strstr(lower.c_str(), "content-length:");
-    if (p) {
-        p += 15;
-        while (*p == ' ' || *p == '\t') p++;
-        unsigned long long n = strtoull(p, nullptr, 10);
-        if (n > 0) g_stream_total = n;
-    }
-    g_need = std::min<unsigned long long>(g_stream_total, 524288ULL);
-    if (g_need == 0 && g_stream_total > 0) g_need = g_stream_total;
-    logf_("LMS HTTP headers len=%zu total=%llu", h.size(), g_stream_total);
-}
-
-static void read_http() {
-    if (g_http_fd < 0) return;
-    if (!g_http_headers_done) {
-        char c;
-        ssize_t n = recv(g_http_fd, &c, 1, 0);
-        if (n <= 0) {
-            if (n < 0 && errno == EINTR) return;
-            logf_("LMS HTTP header read failed");
-            close(g_http_fd);
-            g_http_fd = -1;
-            g_eof = true;
-            g_eof_ms = now_ms();
-            send_stat("STMn", 0);
-            return;
-        }
-        g_http_headers.push_back(c);
-        if (g_http_headers.size() > 16384) {
-            logf_("LMS HTTP headers too large");
-            close(g_http_fd);
-            g_http_fd = -1;
-            g_eof = true;
-            g_eof_ms = now_ms();
-            return;
-        }
-        if (g_http_headers.size() >= 4 &&
-            g_http_headers.compare(g_http_headers.size() - 4, 4, "\r\n\r\n") == 0) {
-            g_http_headers_done = true;
-            send_resp(g_http_headers);
-            parse_http_headers(g_http_headers);
-        }
-        return;
-    }
-
-    uint8_t buf[65536];
-    ssize_t n = recv(g_http_fd, buf, sizeof buf, 0);
-    if (n < 0) {
-        if (errno == EINTR) return;
-        logf_("LMS HTTP body read failed: %s", strerror(errno));
-        close(g_http_fd);
-        g_http_fd = -1;
-        g_eof = true;
-        g_eof_ms = now_ms();
-        return;
-    }
-    if (n == 0) {
-        if (g_stream_total == 0) {
-            g_stream_total = g_received;
-            g_need = g_stream_total;
-        }
-        logf_("LMS HTTP EOF received=%llu total=%llu", g_received, g_stream_total);
-        close(g_http_fd);
-        g_http_fd = -1;
-        g_eof = true;
-        g_eof_ms = now_ms();
-        return;
-    }
-    size_t off = 0;
-    while (off < (size_t)n) {
-        ssize_t w = write(g_file_fd, buf + off, (size_t)n - off);
-        if (w < 0) {
-            if (errno == EINTR) continue;
-            logf_("write stream failed: %s", strerror(errno));
-            break;
-        }
-        off += (size_t)w;
-    }
-    g_received += (unsigned long long)n;
-}
-
-static bool bridge_is_playing() {
-    if (!g_bridge_active) return false;
-    int cur = 0, dur = 0, cloud = 0, paused = 0;
-    if (!bridge_status(&cur, &dur, &cloud, &paused)) return false;
-    return cloud != 0;
-}
-
 static void finish_track() {
-    if (!g_eof || g_sent_stmd) return;
-    // Do not report track end just because the HTTP body has been fully
-    // downloaded.  The stock engine may still be playing, and TAKEOVER may
-    // not have completed yet.  Wait for the bridge's own end-of-track state.
-    if (!g_ready) return;
+    if (g_sent_stmd || !g_ready || g_paused) return;
     if (!g_bridge_active) {
         send_stat("STMd", 0);
         g_sent_stmd = true;
@@ -584,38 +619,22 @@ static void finish_track() {
     }
     int cur = 0, dur = 0, cloud = 0, paused = 0;
     if (!bridge_status(&cur, &dur, &cloud, &paused)) return;
-    if (cloud == 0 || (dur > 0 && cur >= dur - 500)) {
+    uint64_t now = now_ms();
+    if (cur != g_last_cur) {
+        g_last_cur = cur;
+        g_last_cur_ms = now;
+    }
+    bool stalled = cur > 0 && g_last_cur_ms && now - g_last_cur_ms >= 2500;
+    bool dur_ok = dur > 0 && dur != 2147483;
+    int eff = dur_ok ? dur : g_lms_duration_ms;
+    bool end = (dur_ok && cur >= dur - 500) ||
+               (stalled && eff > 0 && cur >= eff - 15000);
+    if (cloud == 0 || end) {
         send_stat("STMd", 0);
         g_sent_stmd = true;
         g_bridge_active = false;
         set_status("stopped", "track finished");
-        cleanup_prev_file();
     }
-}
-
-static void maybe_takeover() {
-    if (g_ready || !g_http_headers_done || !g_stream_file[0]) return;
-    if (!g_eof && (g_stream_total == 0 || g_received < g_need)) return;
-    if (g_stream_total == 0) {
-        g_stream_total = g_received;
-        g_need = g_stream_total;
-    }
-    if (g_stream_total == 0 || g_http_port <= 0) return;
-    std::string url = "http://127.0.0.1:" + std::to_string(g_http_port) + "/stream";
-    if (!strcmp(g_stream_type, "audio/flac")) url += ".flac";
-    else url += ".mp3";
-    if (!bridge_command(("TAKEOVER " + url).c_str())) {
-        logf_("TAKEOVER failed %s", url.c_str());
-        send_stat("STMn", 0);
-        close_stream(false);
-        return;
-    }
-    g_ready = true;
-    g_bridge_active = true;
-    cleanup_prev_file();
-    set_status("playing", "playing through the stock Sony engine");
-    send_stat("STMs", 0);
-    logf_("TAKEOVER OK %s", url.c_str());
 }
 
 static void handle_lms_packet(std::vector<uint8_t> &body) {
@@ -631,8 +650,10 @@ static void handle_lms_packet(std::vector<uint8_t> &body) {
             uint32_t ip_be = 0;
             memcpy(&port_be, body.data() + 22, 2);
             memcpy(&ip_be, body.data() + 24, 4);
+            char psize = (char)body[7];
+            char endian = (char)body[10];
             std::string header((const char *)body.data() + 28, body.size() - 28);
-            start_stream(header, ip_be, port_be, format);
+            start_stream(header, ip_be, port_be, format, psize, endian);
         } else if (command == 'p') {
             if (g_bridge_active) bridge_command("PAUSE 1");
             g_paused = true;
@@ -641,6 +662,7 @@ static void handle_lms_packet(std::vector<uint8_t> &body) {
         } else if (command == 'u') {
             if (g_bridge_active) bridge_command("PAUSE 0");
             g_paused = false;
+            g_last_cur = -1;
             send_stat("STMr", 0);
             set_status("playing", "playing through the stock Sony engine");
         } else if (command == 'q' || command == 'f') {
@@ -731,28 +753,15 @@ static int connect_lms() {
     return fd;
 }
 
-static void handle_disconnect() {
-    close_stream(true);
-    if (g_lms_fd >= 0) close(g_lms_fd);
-    g_lms_fd = -1;
-    g_lms_rx.clear();
-    set_status("waiting", "waiting for LMS");
-}
-
 int main(int argc, char **argv) {
     g_lms_host = argc > 1 ? argv[1] : "192.168.1.186";
     g_lms_port = argc > 2 ? atoi(argv[2]) : 3483;
     g_lms_addr.s_addr = inet_addr(g_lms_host.c_str());
-    mkdir(STREAM_DIR, 0777);
     signal(SIGPIPE, SIG_IGN);
     signal(SIGTERM, on_signal);
     signal(SIGINT, on_signal);
     unlink(STATUS_PATH);
     set_status("waiting", "starting");
-    if (!start_http_server()) {
-        logf_("HTTP server startup failed");
-        return 1;
-    }
     logf_("starting host=%s port=%d player=%s", g_lms_host.c_str(), g_lms_port, PLAYER_NAME);
 
     while (!g_stop) {
@@ -772,31 +781,19 @@ int main(int argc, char **argv) {
             logf_("connected to LMS");
         }
 
-        struct pollfd pf[2];
-        int nf = 1;
+        struct pollfd pf[1];
         pf[0].fd = g_lms_fd;
         pf[0].events = POLLIN;
         pf[0].revents = 0;
-        if (g_http_fd >= 0) {
-            pf[1].fd = g_http_fd;
-            pf[1].events = POLLIN;
-            pf[1].revents = 0;
-            nf = 2;
-        }
-        int pr = poll(pf, nf, 200);
-        if (pr > 0) {
-            if (pf[0].revents & (POLLIN | POLLHUP | POLLERR)) read_lms();
-            if (nf == 2 && g_http_fd >= 0 &&
-                (pf[1].revents & (POLLIN | POLLHUP | POLLERR)))
-                read_http();
-        }
+        int pr = poll(pf, 1, 200);
+        if (pr > 0 && (pf[0].revents & (POLLIN | POLLHUP | POLLERR))) read_lms();
         if (g_lms_fd < 0) continue;
         uint64_t now = now_ms();
         if (now - g_last_heartbeat >= 1000) {
             g_last_heartbeat = now;
             send_stat("STMt", 0);
         }
-        maybe_takeover();
+        process_takeover_result();
         finish_track();
     }
 
