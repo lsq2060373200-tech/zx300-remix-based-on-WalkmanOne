@@ -20,12 +20,11 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
 This grant does not relicense upstream or derivative works:
-- AstraPod/Rockbox derivative changes: upstream GPL terms (LICENSES/GPL-2.0.txt,
-  LICENSES/AstraPod-NOTICES.txt and original source headers).
+- Rockbox-derived changes retained under their original GPL terms: LICENSES/GPL-2.0.txt
+  and original source headers.
 - Noto CJK font: resources/sony-cloud/fonts/LICENSE.txt (SIL OFL 1.1).
 - Unicode/Pinyin data: resources/sony-cloud/UNICODE-LICENSE.txt.
-- QR-Code-generator: MIT, notices included in exported source patch.
-  Obtain a separate commercial license from BlueKitchen for commercial uses.
+- QR-Code-generator: MIT, see third_party/qrcodegen/LICENSE.txt and the source headers.
 
 Sony / Apple firmware, extracted proprietary artwork, music/video files,
 credentials and device-specific pairing data are not part of this distribution.

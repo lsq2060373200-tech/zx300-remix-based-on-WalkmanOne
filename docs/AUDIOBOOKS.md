@@ -89,7 +89,7 @@ python3 tools/install_optional_features.py --check --serial <serial>
 
 ## 2. 顶部图标布局与页内分类图标配色
 
-代码在 `resources/astrapod/SonyCloudEntry.qml`：
+代码在 `resources/sony-cloud/SonyCloudEntry.qml`：
 
 - 在运行时隐藏原生 Language Study 顶栏图标，用它的按钮图片在第三个槽重绘“有声读物”。
 - 保留原 DAC、BT receiver 顺序；网易云移到第四个槽。

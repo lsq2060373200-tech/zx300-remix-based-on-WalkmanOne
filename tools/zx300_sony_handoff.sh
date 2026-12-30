@@ -23,7 +23,6 @@ tag=$($B date +%s)-$$
 umask 077
 # Fixed source generated from our QML; route is a checked numeric identifier.
 printf '(function(){var route=%s;var tag="%s";\n' "$1" "$tag" > /tmp/js
-cat "$BASE/sony-classic-body.js" >> /tmp/js
 printf '\n})()\n' >> /tmp/js
 $B chmod 644 /tmp/js
 $B mkdir -p "$IPC"

@@ -1,6 +1,6 @@
 import QtQuick 2.3
 import QtTest 1.0
-import "../resources/astrapod" as Addons
+import "../resources/sony-cloud" as Addons
 Item {
  id:root;width:480;height:400
  Flickable {id:library;width:480;height:400;contentWidth:960;contentHeight:400;clip:true

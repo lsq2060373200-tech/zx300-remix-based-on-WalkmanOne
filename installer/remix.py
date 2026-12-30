@@ -22,7 +22,7 @@ PROBE_SHA256 = {
 REQUIRED = {
  '/system/vendor/sony/plugins/platforms/libqeglfs.so': '3940ef4396467148d5f10f9ae6ae083e1d77d3d66c568ef9bb52cb94878a08f7',
  BASE + '/libremix_qml_probe.so': '77f124c509bd32927cfec5330eebfaac03357b8b7361a1ce7031bc61d48bd538',
- BASE + '/launcher': '6a79db9076a50d670c9bcaed23aa29e78f2770be87d1a7742bd539bda314ff23',
+ BASE + '/launcher': '1b4be9ea973a3b8d340a599f313c9a4303f55e0e9400bab7ab17a0abf8c832de',
  BASE + '/network/cloud-player': '07e5400971cb0603f824713783b094bd4544be6661ac01672c412f6604782869',
 }
 B = '/system/xbin/busybox'
@@ -177,7 +177,7 @@ def install(d, payload, apply):
     doctor(d)
     if not apply:
         print('Dry run: bundle and prerequisites validated; no files written and no playback stopped.')
-        print('Close AstraPod and stop audio before running again with --apply.')
+        print('Close the Remix player and stop audio before running again with --apply.')
         return
     quiescent(d)
     # /data is small. Backups remain local and private, not uploaded to GitHub.

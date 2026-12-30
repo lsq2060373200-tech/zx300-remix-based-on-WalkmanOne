@@ -10,12 +10,11 @@
 | 层次 | 当前配置 |
 | --- | --- |
 | 启动 | `/init.rc` import `init.remix.rc`，由 `remix-boot.sh` 启动 Remix；最终系统不运行 Wampy。Sony 蓝牙输出可与 WiFi 同时运行并在线播放；不再因蓝牙输出强制关闭 WiFi。 |
-| 显示 / QML | 库存 `libqeglfs.so`（SHA-256 `3940ef43...`）+ Remix `libremix_qml_probe.so`（SHA-256 `77f124c5...`，含网易云播放/暂停状态补报）+ Rust-lite launcher（SHA-256 `6a79db90...`，2,547,656 字节，含本地下载索引专辑字段与分组根/分组曲目目录、批量下载暂停/继续与自动暂停覆盖、私人漫游滚动小队列、SD 卡跨文件系统下载发布修复、蓝牙+WiFi 共存和在线播放、按输出模式切换音量、离线码率回填；队列游标/pulse 快路径、切歌后旧流回收、C-only 对齐的封面预算阈值和列表缩略图调度；已清理输出选择与隐藏耳机扫描）；`hgrm-bridge-launch.sh` 同时预载 bridge 和 probe。`sony-cloud-body.js` 为 463,047 字节、SHA-256 `8c8b87ab...`，含搜索页关闭清理、按读音词频排序的拼音候选、专辑级列表封面、`f<专辑ID>` 480px 播放封面和同专辑切歌免重载、底栏已有 `a<专辑ID>` 用 a 否则 f、专辑“下载专辑”确认与文件夹提示、展开音量栏的批量下载进度条、未下载数量和暂停/继续按钮、本地下载同专辑多曲目按专辑归档且分组目录按页懒加载（归档外单曲保留工具按钮和多选）、主页与根页面不显示左上退出键、设置页仅保留“返回 Sony”、进入网易云时底栏重置到音乐页、归档行异步识别期间不闪现单曲删除按钮、主页/播放页私人漫游滚动队列（播放页+歌词页、图标禁用、退出停止并恢复原队列；播放页息屏时主封面停止解码，亮屏后恢复；播放页红心收藏改用新接口）。 |
+| 显示 / QML | 库存 `libqeglfs.so`（SHA-256 `3940ef43...`）+ Remix `libremix_qml_probe.so`（SHA-256 `77f124c5...`，含网易云播放/暂停状态补报）+ Rust-lite launcher（SHA-256 `1b4be9ea...`，2,547,588 字节，含本地下载索引专辑字段与分组根/分组曲目目录、批量下载暂停/继续与自动暂停覆盖、私人漫游滚动小队列、SD 卡跨文件系统下载发布修复、蓝牙+WiFi 共存和在线播放、按输出模式切换音量、离线码率回填；队列游标/pulse 快路径、切歌后旧流回收、C-only 对齐的封面预算阈值和列表缩略图调度；已清理输出选择与隐藏耳机扫描）；`hgrm-bridge-launch.sh` 同时预载 bridge 和 probe。`sony-cloud-body.js` 为 462,963 字节、SHA-256 `2a911f2c...`，含搜索页关闭清理、按读音词频排序的拼音候选、专辑级列表封面、`f<专辑ID>` 480px 播放封面和同专辑切歌免重载、底栏已有 `a<专辑ID>` 用 a 否则 f、专辑“下载专辑”确认与文件夹提示、展开音量栏的批量下载进度条、未下载数量和暂停/继续按钮、本地下载同专辑多曲目按专辑归档且分组目录按页懒加载（归档外单曲保留工具按钮和多选）、主页与根页面不显示左上退出键、设置页仅保留“返回 Sony”、进入网易云时底栏重置到音乐页、归档行异步识别期间不闪现单曲删除按钮、主页/播放页私人漫游滚动队列（播放页+歌词页、图标禁用、退出停止并恢复原队列；播放页息屏时主封面停止解码，亮屏后恢复；播放页红心收藏改用新接口）。 |
 | 播放 | 网易云的 `network/cloud-player` 是 bridge 协议 helper；`libzx300_player_bridge.so` 在 Sony `HgrmMediaPlayerApp` 内接管库存 PlayerService/SoundService；音量按实际输出分开：有线走 ALSA `master volume`，蓝牙走 BtTransmitterService AVRCP 步进并回写真实电平；播放时 probe 向 Sony 补报 cloud 状态，禁用 AutoSleep。 |
 | 音效 | 主路径使用库存 `EffectCtrlDmp`；VPT-free。旧 C PCM 与 R25.7 本地 DSEE 回退已移除。 |
 | 状态栏电量 | 保留原版电池图，在左侧用纯白文字显示 `NN%`；通过库存 `HgrmMediaPlayerApp` 的补丁安装，见 [库存状态栏电量补丁](STOCK_BATTERY.md)。 |
 | 网络 | WiFi（WiFi 模块；`/data/wifi-zx300`）；蓝牙 PAN 已移除；当前参考机使用 WiFi；休眠后网关检查失败会自动复位 `/dev/wmtWifi` 并重连已保存网络。 |
-| AstraPod | AstraPod 不在当前参考配置中。 |
 
 关键不变量：
 
@@ -36,7 +35,7 @@
 3. **原厂 / 已安装 Wampy 的基础设备**：先按 [源码首装](FIRST_INSTALL.md) 使用 Wampy 开启 root ADB、`first_install`、`verify`、`finalize`，得到 Remix init + 库存 qeglfs + probe 基础层（旧补档 core 见 [核心包补档](CORE_PACKAGE_0.4.0.md)）；之后按本页和 [AI 更新指南](../Agent_Install_Gudie.md) 安装 bridge、当前脚本和 WiFi 组件。已经装过 Wampy、还没有 Remix 的设备请按 [Wampy 已安装设备分支](WAMPY_INSTALLED.md) 执行，不要选 `walkman-one-adb`。
 4. 其他机型、其他固件、没有匹配基线或存在未完成事务的设备：停止，不要套用本页。
 
-旧 `0.4.0` core 只解决启动/probe 基础层，不包含当前 bridge 库、`hgrm-bridge-launch.sh`、WiFi、launcher、cloud-music、QML 和 WebDAV。当前版 core 用 `scripts/package_first_install.py` 从本机当前构建物重新生成，可把这些组件一并带入；当前包中的 WiFi 组件按其自身说明使用 GPL-2.0，并携带第三方通知和 GPL/LGPL 源码提供说明；上游主程序/PolyForm 许可不在包内。当前 release：<https://github.com/lsq2060373200-tech/zx300-remix-based-on-WalkmanOne/releases/tag/v0.4.0-current.20261228>。详见 [WiFi 组件与许可声明](WIFI_LICENSE.md)。当前参考机仍采用分段 overlay 验证，无 Wampy 直装和从原厂一路到 WiFi 的单事务都尚未完成第二台真机验收。
+旧 `0.4.0` core 只解决启动/probe 基础层，不包含当前 bridge 库、`hgrm-bridge-launch.sh`、WiFi、launcher、cloud-music、QML 和 WebDAV。当前包中的 WiFi 组件按其自身说明使用 GPL-2.0，并携带第三方通知和 GPL/LGPL 源码提供说明；上游主程序/PolyForm 许可不在包内。当前 release：<https://github.com/lsq2060373200-tech/zx300-remix-based-on-WalkmanOne/releases/tag/v0.4.0-current.20261228>。详见 [WiFi 组件与许可声明](WIFI_LICENSE.md)。当前参考机仍采用分段 overlay 验证，无 Wampy 直装和从原厂一路到 WiFi 的单事务都尚未完成第二台真机验收。
 
 ## 安装材料去向
 
@@ -87,7 +86,7 @@ start-wifi.sh
 ## 验收
 
 1. `/init.rc` import `init.remix.rc`；无 `/init.wampy.rc`、无 Wampy/pstserver 进程。
-2. `libqeglfs.so` 为库存 `3940ef43...`；probe 为 `77f124c5...`；launcher 为 `6a79db90...`（2,547,656 字节，Rust-lite 构建，含本地下载索引专辑字段与分组根/分组曲目目录、批量下载暂停/继续与自动暂停覆盖、私人漫游滚动小队列、SD 卡跨文件系统下载发布修复、蓝牙+WiFi 共存和在线播放、按输出模式切换音量、离线码率回填；队列游标/pulse 快路径、切歌后旧流回收、C-only 对齐的封面预算阈值和列表缩略图调度、`f<专辑ID>` 480px 播放封面与同专辑切歌免重载；下载有 `f` 封面时跳过歌曲封面并在标签提交后清理；专辑批量下载自动创建专辑名子文件夹；已清理输出选择与隐藏耳机扫描）；`cloud-player` 为 479,384 字节、SHA-256 `07e54009...`；bridge 为 60,260 字节、SHA-256 `7ac72a34...`；`sony-cloud-body.js` 为 463,047 字节、SHA-256 `8c8b87ab...`（含搜索页关闭清理、按读音词频排序的拼音候选、专辑级列表封面、`f<专辑ID>` 480px 播放封面、底栏已有 `a<专辑ID>` 用 a 否则 f、专辑下载、音量栏下载进度与未下载数量、下载暂停/继续按钮、本地下载同专辑多曲目按专辑归档且分组目录懒加载，归档外单曲保留工具按钮和多选、主页与根页面不显示左上退出键、设置页仅保留“返回 Sony”、进入网易云时底栏重置到音乐页、归档行异步识别期间不闪现单曲删除按钮、主页/播放页私人漫游滚动队列（播放页+歌词页、图标禁用、退出停止并恢复原队列））；`cloud-music`（Rust-lite）为 1,206,148 字节、SHA-256 `c46d106e...`（支持 `f` 完整专辑封面键；播放页红心收藏改用 `/api/song/like`）；`zxdav` 为 135,768 字节、SHA-256 `70615b70...`；`zxwifi-save` 为 33,896 字节、SHA-256 `27a9c7a57...`；`wifi-watch.sh` 为 4,749 字节、SHA-256 `cb67a66b9...`；`sony-cloud-entry.sh` 为 2,802 字节、SHA-256 `2a8436be7...`；`remix-boot.sh` 为 3,336 字节、SHA-256 `ed92d5af...`。
+2. `libqeglfs.so` 为库存 `3940ef43...`；probe 为 `77f124c5...`；launcher 为 `1b4be9ea...`（2,547,588 字节，Rust-lite 构建，含本地下载索引专辑字段与分组根/分组曲目目录、批量下载暂停/继续与自动暂停覆盖、私人漫游滚动小队列、SD 卡跨文件系统下载发布修复、蓝牙+WiFi 共存和在线播放、按输出模式切换音量、离线码率回填；队列游标/pulse 快路径、切歌后旧流回收、C-only 对齐的封面预算阈值和列表缩略图调度、`f<专辑ID>` 480px 播放封面与同专辑切歌免重载；下载有 `f` 封面时跳过歌曲封面并在标签提交后清理；专辑批量下载自动创建专辑名子文件夹；已清理输出选择与隐藏耳机扫描）；`cloud-player` 为 479,384 字节、SHA-256 `07e54009...`；bridge 为 60,260 字节、SHA-256 `7ac72a34...`；`sony-cloud-body.js` 为 462,963 字节、SHA-256 `2a911f2c...`（含搜索页关闭清理、按读音词频排序的拼音候选、专辑级列表封面、`f<专辑ID>` 480px 播放封面、底栏已有 `a<专辑ID>` 用 a 否则 f、专辑下载、音量栏下载进度与未下载数量、下载暂停/继续按钮、本地下载同专辑多曲目按专辑归档且分组目录懒加载，归档外单曲保留工具按钮和多选、主页与根页面不显示左上退出键、设置页仅保留“返回 Sony”、进入网易云时底栏重置到音乐页、归档行异步识别期间不闪现单曲删除按钮、主页/播放页私人漫游滚动队列（播放页+歌词页、图标禁用、退出停止并恢复原队列））；`cloud-music`（Rust-lite）为 1,206,148 字节、SHA-256 `c46d106e...`（支持 `f` 完整专辑封面键；播放页红心收藏改用 `/api/song/like`）；`zxdav` 为 135,768 字节、SHA-256 `70615b70...`；`zxwifi-save` 为 33,896 字节、SHA-256 `27a9c7a57...`；`wifi-watch.sh` 为 4,749 字节、SHA-256 `cb67a66b9...`；`sony-cloud-entry.sh` 为 2,802 字节、SHA-256 `2a8436be7...`；`remix-boot.sh` 为 3,336 字节、SHA-256 `ed92d5af...`。
 3. `HgrmMediaPlayerApp.appcfg` 的 command 指向 `hgrm-bridge-launch.sh`；应用运行且映射了 bridge/probe。
 4. `/data/player-bridge-guard/healthy` 存在，`/tmp/zx300-walkman-player.sock` 存在。
 5. 开机动画在 `FullLoading` 后仍显示，并在 `OpenInputContextPlugin` 后自然停止；日志无 `/xbin/killall` 缺少库的错误。
@@ -101,6 +100,6 @@ start-wifi.sh
 - 完整源码首装（Wampy 引导 → `first_install` → `finalize`）尚未通过端到端真机验收；不要把它宣称为已验证的一键安装。
 - 当前参考机的 bridge/WiFi 是分段 overlay，不是原厂首装包的一部分；升级前备份所有将被替换的系统文件。
 - 不要发布 Sony 私有库、个人 WiFi 配置、账号、Cookie、配对状态或设备备份。
-- 本配置不包含 AstraPod 与蓝牙 PAN。
+- 本配置不包含蓝牙 PAN。
 
 相关文档：[AI 更新指南](../Agent_Install_Gudie.md) · [源码首装](FIRST_INSTALL.md) · [核心包补档](CORE_PACKAGE_0.4.0.md) · [库存状态栏电量补丁](STOCK_BATTERY.md) · [构建与依赖](BUILD.md) · [架构与状态](ARCHITECTURE.md) · [Remix QML probe](../tools/remix_qml_probe.md) · [PlayerService bridge](../tools/native-cloud/WALKMAN_PLAYER_NOTES.md)

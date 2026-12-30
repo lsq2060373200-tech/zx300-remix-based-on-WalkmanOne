@@ -10,7 +10,7 @@
 
 - 设备：NW-ZX300A，Walkman One 01.10（`/proc/cmdline` 中模型 ID `0x21000008`），root ADB。
 - 基线：当前 B 路线 Remix，至少有 `/init.remix.rc`、库存 `libqeglfs.so`、`/system/vendor/rockbox-zx300` 基础文件、`libremix_qml_probe.so` 和 Remix 启动脚本。bridge 库/包装器可以尚不存在，本指南会安装它们。
-- 当前参考配置**不使用 AstraPod**；WiFi 模块属于单独的设备组件，见 [当前配置安装资料](docs/CURRENT_INSTALL.md)。
+- WiFi 模块属于单独的设备组件，见 [当前配置安装资料](docs/CURRENT_INSTALL.md)。
 - C PCM 播放器、`cloud-player.pcm` 与 R25.7 本地 DSEE 源码已移除；当前播放主路径只有 bridge。
 - 只适用于本指南列出的文件与可选安装器固定清单；不修改 boot 镜像、`/init.rc`、`libqeglfs.so`、WiFi 模块或 Sony 私有库。需要切换 Wampy-free boot、qeglfs 或清掉 Wampy payload 时，应改走源码首装 + `finalize`。
 
@@ -36,13 +36,13 @@
 - 播放/音效：`HgrmMediaPlayerApp` 内的 `libzx300_player_bridge.so` 接管库存 PlayerService，网易云音频由 Sony 引擎/音效链处理；音效页的 DSEE HX Custom、Dynamic Normalizer、EQ10Band、DC Phase、Vinyl 编辑库存 `EffectCtrlDmp`；当前参考配置为 VPT-free；旧 R25.7 本地 DSEE/PCM helper 已移除。
 - 网络：QML 支持 WiFi 扫描、连接、忘记网络；蓝牙 PAN 已移除。WiFi 需要单独的 WiFi 模块/用户态部署。
 - 在线曲库刷新：`sony-db-scan` 在不重启 Sony 服务框架的情况下触发 MediaStoreService 扫描。
-- 其他上游功能（每日推荐、离线缓存等）仍在本 fork 源码中；AstraPod 不在当前参考配置中。
+- 其他上游功能（每日推荐、离线缓存等）仍在本 fork 源码中。
 
 ## AI 调用顺序
 
 ### 1. 获取源码并固定提交
 
-准备 Python 3.10+、Git、ADB、Linux ARM 交叉工具链、目标 Rust 工具链和当前设备的 Sony 运行时库/头文件；详见 [构建与依赖](docs/BUILD.md)。overlay 不需要构建 AstraPod，也不需要重新生成 boot 镜像。
+准备 Python 3.10+、Git、ADB、Linux ARM 交叉工具链、目标 Rust 工具链和当前设备的 Sony 运行时库/头文件；详见 [构建与依赖](docs/BUILD.md)。overlay 不需要重新生成 boot 镜像。
 
 ```sh
 git clone --branch main --single-branch --no-tags https://github.com/lsq2060373200-tech/zx300-remix-based-on-WalkmanOne.git zx300-remix-source
@@ -124,7 +124,7 @@ bridge 库和协议 helper 需要目标设备的 Sony 库、头文件和 ARM C++
 - `libzx300_player_bridge.so`：来自 `tools/player-bridge/zx300_player_bridge.cpp`，在 `HgrmMediaPlayerApp` 内加载；当前 60,260 字节、SHA-256 `7ac72a34...`。蓝牙音量通过运行时 dlopen BtTransmitterService 走 AVRCP 步进，避免在预加载阶段把 Sony 库列为 NEEDED。
 - `cloud-player`：来自 `tools/player-bridge/bridge_player.cpp`，安装为 `network/cloud-player`，是 bridge 协议 helper（479,384 字节，SHA-256 `07e54009...`；读取 ALSA 输出设备，有线写 ALSA master、蓝牙转发 AVRCP 步进；无 C PCM 回退）。
 - 探针使用仓库资产 `resources/remix-qml-probe/libremix_qml_probe.so`（当前 SHA-256 `77f124...`），不要现场加载旧未 strip 构建。
-- 当前参考 launcher 使用 Rust-lite 构建（SHA-256 `6a79db90...`，2,547,656 字节；本地下载索引行携带专辑名，并在构建时生成专辑分组根目录与分组曲目目录，供 QML 按页懒加载；批量下载支持手动暂停/继续和覆盖自动暂停，私人漫游支持滚动小队列续播）；它通告 `queueRevision/queueCount`，500ms 状态轮询走 `pulse/...` 快路径，队列未变化时不再重复下发，并在新曲目确认播放后清理不再使用的旧 `stream-*`（保留当前、预取和正在保存的流）；`artPressure` 阈值与 C-only 对齐（停用 22/32MB、降级 36/46MB，RSS 不再提前触发），列表缩略图下载也不再受 Rust 内存忙/缩略图延迟门限影响。`sony-cloud-body.js` 由当前 QML 生成（463,047 字节，SHA-256 `8c8b87ab...`；含搜索页关闭清理、按读音词频排序的拼音候选、专辑级列表封面、`f<专辑ID>` 480px 播放封面和同专辑切歌免重载、底栏已有 `a<专辑ID>` 时用 a 否则用 f 兜底、专辑页“下载专辑”、展开音量栏的批量下载进度条、未下载数量与暂停/继续按钮、本地下载同专辑多曲目按专辑归档且分组目录懒加载，归档外单曲保留工具按钮/多选、主页与根页面不显示左上退出键、设置页仅保留“返回 Sony”、进入网易云时底栏重置到音乐页、归档行异步识别期间不闪现单曲删除按钮、主页/播放页私人漫游滚动队列（播放页+歌词页、图标禁用、退出停止并恢复原队列））；`cloud-music`（Rust-lite）为 1,206,148 字节、SHA-256 `c46d106e...`（支持 `f` 完整专辑封面键；播放页红心收藏改用 `/api/song/like`）。构建命令中的 `ZX300_RUST_LITE=1` 不要改成 C-only；C-only 仅保留为对照/诊断构建。WebDAV `zxdav` 为 135,768 字节、SHA-256 `70615b70...`；`zxwifi-save` 为 33,896 字节、SHA-256 `27a9c7a57...`；`wifi-watch.sh` 为 4,749 字节、SHA-256 `cb67a66b9...`；`sony-cloud-entry.sh` 为 2,802 字节、SHA-256 `2a8436be7...`；`remix-boot.sh` 为 3,336 字节、SHA-256 `ed92d5af...`；`remix-usb-sd.sh` 为 1,948 字节、SHA-256 `36108e99...`。
+- 当前参考 launcher 使用 Rust-lite 构建（SHA-256 `1b4be9ea...`，2,547,588 字节；本地下载索引行携带专辑名，并在构建时生成专辑分组根目录与分组曲目目录，供 QML 按页懒加载；批量下载支持手动暂停/继续和覆盖自动暂停，私人漫游支持滚动小队列续播）；它通告 `queueRevision/queueCount`，500ms 状态轮询走 `pulse/...` 快路径，队列未变化时不再重复下发，并在新曲目确认播放后清理不再使用的旧 `stream-*`（保留当前、预取和正在保存的流）；`artPressure` 阈值与 C-only 对齐（停用 22/32MB、降级 36/46MB，RSS 不再提前触发），列表缩略图下载也不再受 Rust 内存忙/缩略图延迟门限影响。`sony-cloud-body.js` 由当前 QML 生成（462,963 字节，SHA-256 `2a911f2c...`；含搜索页关闭清理、按读音词频排序的拼音候选、专辑级列表封面、`f<专辑ID>` 480px 播放封面和同专辑切歌免重载、底栏已有 `a<专辑ID>` 时用 a 否则用 f 兜底、专辑页“下载专辑”、展开音量栏的批量下载进度条、未下载数量与暂停/继续按钮、本地下载同专辑多曲目按专辑归档且分组目录懒加载，归档外单曲保留工具按钮/多选、主页与根页面不显示左上退出键、设置页仅保留“返回 Sony”、进入网易云时底栏重置到音乐页、归档行异步识别期间不闪现单曲删除按钮、主页/播放页私人漫游滚动队列（播放页+歌词页、图标禁用、退出停止并恢复原队列））；`cloud-music`（Rust-lite）为 1,206,148 字节、SHA-256 `c46d106e...`（支持 `f` 完整专辑封面键；播放页红心收藏改用 `/api/song/like`）。构建命令中的 `ZX300_RUST_LITE=1` 不要改成 C-only；C-only 仅保留为对照/诊断构建。WebDAV `zxdav` 为 135,768 字节、SHA-256 `70615b70...`；`zxwifi-save` 为 33,896 字节、SHA-256 `27a9c7a57...`；`wifi-watch.sh` 为 4,749 字节、SHA-256 `cb67a66b9...`；`sony-cloud-entry.sh` 为 2,802 字节、SHA-256 `2a8436be7...`；`remix-boot.sh` 为 3,336 字节、SHA-256 `ed92d5af...`；`remix-usb-sd.sh` 为 1,948 字节、SHA-256 `36108e99...`。
 - `cloud-player.pcm`、C PCM 播放器与本地 DSEE `r20-worker` 源码已移除；不要重新构建它们。
 
 ### 5. 安装当前 overlay
@@ -228,7 +228,7 @@ python3 tools/install_optional_features.py --check --serial <serial>
 
 ## 限制与恢复
 
-- 本指南只在本机 NW-ZX300A / Walkman One 01.10 / 当前 B 路线基线上验证；不能据此声称支持原厂机、全新首装、其他机型/固件或 AstraPod。
+- 本指南只在本机 NW-ZX300A / Walkman One 01.10 / 当前 B 路线基线上验证；不能据此声称支持原厂机、全新首装或其他机型/固件。
 - 本指南不修改 boot/init/qeglfs，也不自动处理 WiFi 模块。完整当前配置的组件来源、WiFi 部署和首装基础见 [当前配置安装资料](docs/CURRENT_INSTALL.md)。
 - 源码首装+`finalize` 仍须整链真机验收；当前参考机的 bridge/WiFi 是分段 overlay，不是原厂一键首装包的一部分。
 - overlay 回退时使用本次备份覆盖原文件、恢复权限并正常重启；不要删除 `/data/zx300-remix-first` 或旧事务记录。

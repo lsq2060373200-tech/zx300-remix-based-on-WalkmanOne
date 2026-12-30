@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Check tracked publish inputs, including nested patch text. No network access."""
 from pathlib import Path
-import re,subprocess,sys,json,hashlib
+import re,subprocess,sys,hashlib
 root=Path(__file__).resolve().parents[1]
 paths=subprocess.check_output(['git','ls-files','-z'],cwd=root).decode().split('\0')
 # Public, reproducible binaries are allowed only when their source and license
@@ -25,8 +25,6 @@ for name in filter(None,paths):
   else:bad.append((name,'binary/archive in source release'))
  for pat in ([] if name == 'scripts/audit_public.py' else patterns):
   if re.search(pat,data):bad.append((name,'potential private material; inspect locally'))
-lock=json.loads((root/'upstream.lock.json').read_text())['astrapod']
-if hashlib.sha256((root/lock['patch']).read_bytes()).hexdigest()!=lock['patch_sha256']:bad.append(('astrapod patch','hash mismatch'))
 for n,reason in bad:print(n+': '+reason,file=sys.stderr)
 if bad:sys.exit(1)
-print('Public-source allowlist/pattern and patch-hash checks: PASS ('+str(len(list(filter(None,paths))))+' tracked files).')
+print('Public-source allowlist/pattern checks: PASS ('+str(len(list(filter(None,paths))))+' tracked files).')

@@ -59,6 +59,6 @@ Windows 目标包含用户指定的 Windows 7 SP1 x64。Mac 是独立宿主实�
 - 干净原厂首装、错误机型、接口不符、未决事务及受控中断的完整真机测试。
 - Windows 7 SP1 x64 实测，以及明确支持版本与架构的 Mac 实测。
 
-本轮已有一次受绑定的真实 Sony 窗口升级；没有恢复原厂、清理旧事务或覆盖本地 AstraPod 音频改动。
+本轮已有一次受绑定的真实 Sony 窗口升级；没有恢复原厂、清理旧事务或覆盖本地 Remix 音频改动。
 
 来源：[Sony Windows 2.02](https://walkman.update.sony.net/fw/pc/ZX300/NW-ZX300_V2_02.exe)、[Sony Mac 2.02](https://walkman.update.sony.net/fw/pc/ZX300/NW-ZX300_V2_02.dmg)、[既有原厂核验记录](SONY_202_PROVENANCE.md)。Sony 固件和提取的更新程序未加入本仓库。

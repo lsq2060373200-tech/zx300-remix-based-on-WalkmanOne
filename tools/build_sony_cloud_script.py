@@ -7,8 +7,8 @@ def qml_json(text):
     return json.dumps(text,ensure_ascii=False).replace('\u2028','\\u2028').replace('\u2029','\\u2029')
 p=argparse.ArgumentParser();p.add_argument('--output',type=Path)
 a=p.parse_args();out=a.output or r/'build/sony-cloud-r31/sony-cloud-body.js';out.parent.mkdir(exist_ok=True)
-entry=(r/'resources/astrapod/SonyCloudEntry.qml').read_text(encoding='utf-8')
-webdav=(r/'resources/astrapod/SonyWebDavEntry.qml').read_text(encoding='utf-8')
+entry=(r/'resources/sony-cloud/SonyCloudEntry.qml').read_text(encoding='utf-8')
+webdav=(r/'resources/sony-cloud/SonyWebDavEntry.qml').read_text(encoding='utf-8')
 app=(r/'resources/sony-cloud/NativeCloud.qml').read_text(encoding='utf-8')
 # Use typed Qt item references: a deleted helper must invalidate the shell.
 # Both library entries can be reparented under a Sony page after startup.
@@ -28,16 +28,16 @@ native_page=(cloud/'SonyNativePageBridge.qml').read_text(encoding='utf-8')
 wave=(cloud/'WaveLibrary.qml').read_text(encoding='utf-8')
 assert app.count('WaveLibrary { host:app }')==1
 app=app.replace('WaveLibrary { host:app }',wave[wave.index('Item {'):].replace('property var host:null','property var host:app'))
-motion=(r/'resources/astrapod/SonyScrollMotion.qml').read_text(encoding='utf-8')
-track_rows=(r/'resources/astrapod/SonyTrackRows.qml').read_text(encoding='utf-8')
+motion=(r/'resources/sony-cloud/SonyScrollMotion.qml').read_text(encoding='utf-8')
+track_rows=(r/'resources/sony-cloud/SonyTrackRows.qml').read_text(encoding='utf-8')
 # The device receives one authored source string. Inline the component once
 # so each new TrackView instantiates compiled QML instead of reparsing it.
 assert motion.count('SonyTrackRows {}') == 1
 motion=motion.replace('SonyTrackRows {}',track_rows[track_rows.index('Item {'):])
-home=(r/'resources/astrapod/SonyHomeMotion.qml').read_text(encoding='utf-8')
+home=(r/'resources/sony-cloud/SonyHomeMotion.qml').read_text(encoding='utf-8')
 assert motion.count('SonyHomeMotion{}') == 1
 motion=motion.replace('SonyHomeMotion{}',home[home.index('Flickable {'):])
-album=(r/'resources/astrapod/SonyAlbumFlow.qml').read_text(encoding='utf-8')
+album=(r/'resources/sony-cloud/SonyAlbumFlow.qml').read_text(encoding='utf-8')
 assert motion.count('SonyAlbumFlow{}') == 1
 motion=motion.replace('SonyAlbumFlow{}',album[album.index('Item {'):])
 body='''try {

@@ -1,7 +1,7 @@
 """Fixed ownership boundaries. Never accept arbitrary destinations from a ZIP."""
 from pathlib import PurePosixPath
 SYSTEM_ROOTS = ['system/vendor/rockbox-zx300', 'system/vendor/sony/fonts-zx300']
-CONTENT_ROOTS = ['contents/.astrapod-zx300/fonts-r14']
+CONTENT_ROOTS = []
 DATA_ROOTS = ['data/wifi-zx300', 'data/zx-dav2']
 # Space headroom is per mount, not a blanket 64 MiB.  ZX300's /data
 # (mmcblk0p28, /emmc@usrdata) is only ~36 MiB; its WiFi/WebDAV payload is
@@ -31,8 +31,7 @@ REQUIRED=['system/vendor/rockbox-zx300/'+n for n in ['launcher','supervisor','pa
  'network/networkctl.sh',
  'network/worker.sh','network/dhcp-hook.sh','network/ca.pem',
  'network/remix-usb-sd.sh']]+SYSTEM_FILES+[WAMPY,
- 'system/vendor/sony/fonts-zx300/NotoSansCJKsc-Regular.otf',
- 'contents/.astrapod-zx300/fonts-r14/26-noto-sans-medium.pbf']
+ 'system/vendor/sony/fonts-zx300/NotoSansCJKsc-Regular.otf']
 MODEL_IDS={'0x23000004':'NW-ZX300A','0x23000006':'NW-ZX300','0x23000007':'NW-ZX300',
  # Local W1 build: Walkman One on ZX300 hardware reports the WM1Z model id.
  '0x21000008':'NW-ZX300A (Walkman One)'}

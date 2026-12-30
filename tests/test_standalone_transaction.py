@@ -9,7 +9,7 @@ import unittest
 ROOT = Path(__file__).resolve().parents[1]
 sys.path[:0] = [str(ROOT/'tools'), str(ROOT/'installer')]
 TARGETS = ['system/vendor/rockbox-zx300/launcher',
-           'contents/.astrapod-zx300/ca.pem',
+           'data/wifi-zx300/ca.pem',
            'system/vendor/sony/bin/HgrmMediaPlayerApp.appcfg']
 
 

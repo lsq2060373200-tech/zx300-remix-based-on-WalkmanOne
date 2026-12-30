@@ -2,7 +2,7 @@
 
 这是 `kai-wu-cortex/zx300-remix` 的 fork，记录并分享一台 NW-ZX300A 的当前源码和功能；基础是上游的 Sony 原生界面、网易云音乐和 WiFi 网络连接。**本 fork 不是上游官方发行版，也不是一键原厂机首装包。**
 
-> 最近状态（2026-12-28）：`0.4.0` core 补档仍保留；无 Wampy 的 Walkman One 直装代码已实现并有主机测试，尚未真机验收，原厂未 root 设备仍不能用这条路径。当前源码 core 可由 `scripts/package_first_install.py` 重新生成，包含当前 bridge、WiFi、launcher、cloud-music、QML 和 WebDAV。当前首装包包含 WiFi 组件；该组件按其上游说明为 GPL-2.0，并携带第三方通知和 GPL/LGPL 源码提供说明；上游主程序及 PolyForm Noncommercial 许可不在本包内。当前 B 路线 overlay 更新不需要 Wampy。参考机已合入离开列表页取消未完成加载、休眠后 WiFi 数据路径自愈和 probe PowerSave 状态补报，以及本地下载/播放队列封面和列表底部的上一页/可修改页码/下一页分页；歌曲/专辑搜索也支持分页；索尼主页第二页下方新增“文件共享”入口，支持 WebDAV 共享，入口内可扫描附近 WiFi 并输入密码连接；WebDAV 根目录已改为并列的 `INTERNAL/` 与 `SDCARD/`，共享期间关闭 WiFi 省电，SD 卡根目录时间显示最新子项时间。当前参考机还合入 8×8 GPU 封面纹理、在线播放封面 240–360px、本地播放 720px、主界面底栏随封面联动、歌词页无接缝和内存优化；每次开机自动清理网易云封面、歌词、数字歌曲元数据和孤儿 `.tmp.*` 临时图缓存。
+> 最近状态（2026-12-28）：`0.4.0` core 补档仍保留；无 Wampy 的 Walkman One 直装代码已实现并有主机测试，尚未真机验收，原厂未 root 设备仍不能用这条路径。当前首装包包含 WiFi 组件；该组件按其上游说明为 GPL-2.0，并携带第三方通知和 GPL/LGPL 源码提供说明；上游主程序及 PolyForm Noncommercial 许可不在本包内。当前 B 路线 overlay 更新不需要 Wampy。参考机已合入离开列表页取消未完成加载、休眠后 WiFi 数据路径自愈和 probe PowerSave 状态补报，以及本地下载/播放队列封面和列表底部的上一页/可修改页码/下一页分页；歌曲/专辑搜索也支持分页；索尼主页第二页下方新增“文件共享”入口，支持 WebDAV 共享，入口内可扫描附近 WiFi 并输入密码连接；WebDAV 根目录已改为并列的 `INTERNAL/` 与 `SDCARD/`，共享期间关闭 WiFi 省电，SD 卡根目录时间显示最新子项时间。当前参考机还合入 8×8 GPU 封面纹理、在线播放封面 240–360px、本地播放 720px、主界面底栏随封面联动、歌词页无接缝和内存优化；每次开机自动清理网易云封面、歌词、数字歌曲元数据和孤儿 `.tmp.*` 临时图缓存。
 
 > **当前 release**：[v0.4.0-current.20261228](https://github.com/lsq2060373200-tech/zx300-remix-based-on-WalkmanOne/releases/tag/v0.4.0-current.20261228)。这是正式发布，WiFi 组件按 GPL-2.0 与第三方许可声明处理；上游主程序代码、其 PolyForm 许可和上游根目录源码归档不在附件中。无 Wampy 的直装路径尚未完成第二台真机验收。已经装过 Wampy 的设备请看 [Wampy 已安装设备分支](docs/WAMPY_INSTALLED.md)。
 
@@ -46,14 +46,13 @@
 
 参考设备是 **NW-ZX300A + Walkman One 01.10（模型 ID `0x21000008`）+ root ADB + 已有 ZX300 Remix 基线**。当前参考配置不包含蓝牙 PAN；QML 与 launcher 使用 Rust-lite 构建（C-only 仅保留为对照/诊断构建）。参考机运行时使用 Remix 自己的 init 启动，最终系统不运行 Wampy；`libqeglfs.so` 使用库存库，QML 注入使用 Remix 自有 probe；网易云播放通过 `libzx300_player_bridge.so` 复用库存 PlayerService/SoundService，音效由库存 `EffectCtrlDmp` 控制，运行时为 VPT-free；WiFi 使用单独的 WiFi 模块。Wampy 在源码首装阶段仍用于开启 root ADB，`finalize` 后不再参与运行时。
 
-本 fork **已真机验证**的是当前 B 路线参考机及其匹配现有基线上的 overlay 更新。源码首装链（Wampy 引导开启 ADB → `first_install` → `verify` → `finalize`）已实现，但整链尚未完成真机验收；旧 `0.4.0` core 还没有把 bridge 协议 helper、bridge 库、`hgrm-bridge-launch.sh`、WiFi 控制/启动脚本和 WiFi 模块纳入单次事务，当前版 core 则可在 `package_first_install.py` 中显式带入这些组件。原厂机、全新首装、其他机型/固件仍需人工确认，不能当作已验证的一键首装。
+本 fork **已真机验证**的是当前 B 路线参考机及其匹配现有基线上的 overlay 更新。源码首装链（Wampy 引导开启 ADB → `first_install` → `verify` → `finalize`）已实现，但整链尚未完成真机验收；旧 `0.4.0` core 还没有把 bridge 协议 helper、bridge 库、`hgrm-bridge-launch.sh`、WiFi 控制/启动脚本和 WiFi 模块纳入单次事务，旧首装 core 打包入口已移除。原厂机、全新首装、其他机型/固件仍需人工确认，不能当作已验证的一键首装。
 
 ### 安装路径
 
 - **从原厂 Sony 2.02 开始（新设备/回原厂后）**：先按 [从原厂 2.02 开始安装](docs/INSTALL_FROM_2.02.md) 核对机型/2.02 并下载 Wampy，或先安装可选 Walkman One 再装 Wampy；取得 root ADB 后进入 [源码首装](docs/FIRST_INSTALL.md)。
 - **已有当前 B 路线基线的 overlay 更新（已真机验证）**：按 [AI 更新指南](Agent_Install_Gudie.md) 备份、只读核对并写入指南第 4、5 节的**完整 overlay**（含 WebDAV、脚本/探针和当前 `HgrmMediaPlayerApp.appcfg` 更新）；当前参考配置的两个 Sony app 附加补丁默认由指南的可选安装器写入。不运行首装事务，不修改 boot/qeglfs。
 - **Windows/源码首装需要的 core 包（补档）**：上游 `v0.4.0` core 附件已失效，现使用 [补档 `zx300-remix-core-0.4.0.zip`](https://github.com/lsq2060373200-tech/zx300-remix-based-on-WalkmanOne/releases/download/v0.4.0-core.20261223/zx300-remix-core-0.4.0.zip)（SHA-256 `8fd661ba0c993cb82e84fa01964ec97f75a262eacf4b8fc8c0aa41df5071fb05`）。用法和旧 EXE 限制见 [核心包补档](docs/CORE_PACKAGE_0.4.0.md)。这补的是安装器所需 core，不代表整机首装已经真机验收。
-- **当前版源码 core（不再依赖旧补档）**：用 `scripts/package_first_install.py` 传入当前 native、bridge 和 WiFi 目录后重新打包；当前产物包含 bridge、WiFi、launcher、cloud-music、QML、probe、WebDAV 与当前启动脚本。发布包按 WiFi 组件的 GPL-2.0 与第三方许可证处理，携带 GPL-2.0 文本、第三方通知、许可证文本和 GPL/LGPL 源码提供说明；上游主程序/PolyForm 许可不包含在本包。许可方案见 [WiFi 组件与许可声明](docs/WIFI_LICENSE.md)。当前打包命令和边界见 [无 Wampy 首装设计](docs/NO_WAMPY_WALKMAN_ONE.md)。
 - **无 Wampy 的 Walkman One 直装（代码已实现，尚未真机验收）**：已 root 的 Walkman One 可用 `--bootstrap walkman-one-adb` 跳过 Wampy 安装器；先 `prepare --core <当前 core>` 生成完整包，再 `doctor/install`，安装器会从目标机 boot 生成 Remix init 镜像。原厂未 root 机仍不能只靠 ADB 自举；当前路径没有第二台真机验收，不能当作已验证一键包。设计、限制和命令见 [无 Wampy 首装设计](docs/NO_WAMPY_WALKMAN_ONE.md)。
 - **主界面电量百分比（当前参考配置，AI 默认）**：由 `tools/install_optional_features.py` 从目标设备的库存 `HgrmMediaPlayerApp` 生成补丁并覆盖三处副本；补丁保留原版电池图，左侧显示纯白 `NN%`；启动脚本需保留 `QML_XHR_ALLOW_FILE_READ=1`。它不在 core 或 B 路线 overlay 表中，不使用 Patchman；也可按 [库存状态栏电量补丁](docs/STOCK_BATTERY.md) 手工生成。
 - **近期网易云功能**：直接源、专辑搜索、DSD 扫描、本地 DSD 标签、离开页面取消加载、休眠后 WiFi 数据路径自愈、probe 播放状态补报、播放页息屏时停止主封面解码和红心收藏接口修复已包含在当前 `sony-cloud-body.js`、`cloud-music`、`launcher`、`wifictl.sh` 和 bridge/配套代码中；按 [AI 更新指南](Agent_Install_Gudie.md) 重建并覆盖对应产物即可，没有单独的安装包。
@@ -78,7 +77,6 @@
 | 曲库刷新 | `sony-db-scan` 在线刷新 Sony MediaStore 曲库，不重启服务框架 |
 | USB 大容量存储 | 进入 Sony USB 大容量存储模式时，自动把 SD 卡从 `/contents_ext` 释放并以 LUN1 和内部存储（LUN0）一起导出；退出模式后清空 LUN1，由系统重新挂载 SD 卡。导出期间播放器无法访问 SD 卡，退出后自动恢复。 |
 | 网络 | WiFi 管理（WiFi 模块与 `/data/wifi-zx300`，QML 可扫描/连接/忘记网络）；WiFi 组件二进制不提交仓库，发布包按 [WiFi 许可方案](docs/WIFI_LICENSE.md) 附带 GPL-2.0、第三方通知和源码提供说明；休眠后网关检查失败会自动复位芯片并重连已保存网络 |
-| AstraPod | **不在本 fork 当前参考配置中**；AstraPod/Rockbox 的上游源码、补丁和旧构建资料仍保留，但当前 B 路线不构建、不运行、不验证 |
 
 在网易云的「音乐」页，点「收藏与发现」下的「每日推荐」。连接 WiFi 或手机热点并登录后，播放器会直接从网易云获取当天为你推荐的歌曲。点歌名播放，也可用「播放全部」或「封面浏览」。推荐超过 20 首时，按现有播放队列容量分页，点「播放本页」播放当前页，在列表底部用上一页/可修改页码/下一页翻页。重新打开「每日推荐」会重新获取列表。
 
@@ -96,17 +94,14 @@
 
 ## 给开发者
 
-以下命令是上游完整构建/首装开发参考，不是本 fork 指南中的 overlay 更新步骤。完整部署还需要构建 ARM 程序和校验首装包。
+以下命令用于当前配置的主机校验；完整设备构建还需要 ARM 工具链。
 
-- `patches/astrapod-zx300.patch`：上游旧 AstraPod 适配；当前参考配置不使用，仅保留作上游开发参考。
 - `resources/`：原创 Sony 注入界面与网易云 QML、字体和拼音数据；`resources/remix-qml-probe/libremix_qml_probe.so` 是去掉调试信息的探针发布资产（源码 `tools/remix_qml_probe.cpp`，构建见 [Remix QML probe](tools/remix_qml_probe.md)）。
 - `tools/`：C/C++ 桥接、音频、显示接管、测帧与构建工具；`tools/remix_boot_image.py` 负责把 Wampy boot initrd 切到 Remix init。
 - `tests/`：手势、缓存、音频、账号协议与 QML 回归。
 - `installer/`：完整首次安装/回退，以及旧版增量更新入口。
 
 ```sh
-# AstraPod 不在当前参考配置中；以下为 AstraPod 上游旧构建参考
-python3 scripts/fetch_sources.py astrapod
 python3 -m unittest discover -s installer/tests -v
 ```
 

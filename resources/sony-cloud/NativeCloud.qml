@@ -385,8 +385,7 @@ Rectangle {
   {name:"QR Code generator",repo:"nayuki/QR-Code-generator",role:"二维码生成"},
   {name:"Qt Quick",repo:"qt/qtdeclarative",role:"界面与交互"},
   {name:"Noto CJK",repo:"notofonts/noto-cjk",role:"中文字体"},
-  {name:"Wampy",repo:"unknown321/wampy",role:"系统接入"},
-  {name:"AstraPod",repo:"gfhdhytghd/AstraPod",role:"Remix 音乐播放器"}
+  {name:"Wampy",repo:"unknown321/wampy",role:"系统接入"}
  ]
  property string projectBits:""
  property string projectRepo:""

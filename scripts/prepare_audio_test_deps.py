@@ -16,13 +16,6 @@ def main():
    if hashlib.sha256(data).hexdigest()!=sha:raise ValueError('cJSON checksum mismatch')
    path.write_bytes(data)
   if hashlib.sha256(path.read_bytes()).hexdigest()!=sha:raise ValueError('Cached cJSON checksum mismatch')
- lock=json.loads((ROOT/'upstream.lock.json').read_text())['astrapod']
- patch=(ROOT/lock['patch']).read_bytes()
- if hashlib.sha256(patch).hexdigest()!=lock['patch_sha256']:raise ValueError('Patch checksum mismatch')
- text=patch.decode()
- for name in ('apps-ipod/ui/qrcodegen.c','apps-ipod/ui/qrcodegen.h'):
-  block=text.split('diff --git a/'+name+' b/'+name+'\n',1)[1].split('\ndiff --git ',1)[0]
-  if 'new file mode' not in block:raise ValueError('Expected complete new source')
-  code='\n'.join(s[1:] for s in block.splitlines() if s.startswith('+') and not s.startswith('+++'))+'\n'
-  (OUT/Path(name).name).write_text(code,encoding='utf-8',newline='\n')
+ for name in ('qrcodegen.c','qrcodegen.h'):
+  (OUT/name).write_bytes((ROOT/'third_party/qrcodegen'/name).read_bytes())
 if __name__=='__main__':main()

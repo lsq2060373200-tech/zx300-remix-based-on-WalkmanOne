@@ -10,7 +10,7 @@ alsa=/opt/zx300-toolchain/alsa/usr
 mkdir -p "$out"
 CFLAGS="-std=c11 -O2 -Wall -Wextra -Wno-misleading-indentation"
 sh "$root/tools/native-cloud/build_launcher.sh" "$cc" "$out" \
-    "$deps/cjson-1.7.19" "$root/sources/astrapod/apps-ipod/ui"
+    "$deps/cjson-1.7.19" "$root/third_party/qrcodegen"
 : "${SONY_SYSROOT:?set SONY_SYSROOT to the target C++ sysroot}"
 : "${SONY_LIBS:?set SONY_LIBS to the target Sony/C++ library directory}"
 "$cxx" -std=c++17 -O2 -I"$alsa/include" -I"$root/tools/native-cloud" -I"$root/tools/player-bridge" \

@@ -5,7 +5,7 @@
 ## 入口与界面
 
 - WebDAV 根目录为 `/tmp/zxdav-root`（只在 `zxdav` 的私有 mount namespace 中）：`INTERNAL/` bind 到 `/contents`，`SDCARD/` bind 到 `/contents_ext`，两者并列。不会出现在 Sony 媒体扫描器看到的 `/contents` 中；内部存储与 SD 卡沿用同一隐藏规则。
-- 入口由 `resources/astrapod/SonyWebDavEntry.qml` 提供，使用 Sony library 覆盖层方式，不改写 Sony 原生图标顺序。默认资料页中文件夹索引为 9，入口占用其下方第 11 格。
+- 入口由 `resources/sony-cloud/SonyWebDavEntry.qml` 提供，使用 Sony library 覆盖层方式，不改写 Sony 原生图标顺序。默认资料页中文件夹索引为 9，入口占用其下方第 11 格。
 - 这是覆盖层，不是 Sony 原生条目；长按原生图标拖动排序时不会带着它移动。用户重排后如果该格被占用，入口会暂时隐藏，避免覆盖原生图标。
 - 点击入口不会打开网易云，也不打开原生网易云会话；只显示独立文件共享页，并读取本地控制 key。
 - 页面自带专用 WiFi 控制：打开页面会请求连接设备已保存的 WiFi；WiFi 状态条可显示“正在连接 WiFi…/WiFi 已连接/WiFi 已关闭”，并可断开或重新连接。关闭页面会停止共享、请求断开 WiFi。

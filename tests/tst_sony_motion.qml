@@ -1,6 +1,6 @@
 import QtQuick 2.3
 import QtTest 1.0
-import "../resources/astrapod" as Addons
+import "../resources/sony-cloud" as Addons
 Item {
     width:480;height:800
     Item {id:touch;property bool pressed:false;signal finishedAnimation()}

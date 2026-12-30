@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: MIT
  * Pace native Qt submissions on fbdev Mali, whose swap is asynchronous.
- * Only loaded by the Sony UI wrapper; audio and AstraPod are unaffected. */
+ * Only loaded by the Sony UI wrapper; audio is unaffected. */
 #define _GNU_SOURCE
 #include <dlfcn.h>
 #include <errno.h>

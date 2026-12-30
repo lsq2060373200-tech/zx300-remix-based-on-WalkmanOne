@@ -139,7 +139,6 @@ Wampy 路径保持原样；新模式必须显式选择，不得自动回退到 W
 - `installer/first_install/direct.py`：Wampy-free 的 doctor、安装、备份、回滚和 verify；
 - `installer/first_install/layout.py`：加入 `/data/wifi-zx300`、`/data/zx-dav2` 数据 root；
 - `installer/first_install.py`：新增 `--bootstrap walkman-one-adb`，保留默认 Wampy 路径；
-- `scripts/package_first_install.py`：当前版 core 可带入 bridge、WiFi、WebDAV、launcher、cloud-music、QML；
 - 主机测试：`installer/tests/test_direct_install.py` 覆盖脚本生成、Wampy 排除、boot 先备份后写入及回滚顺序。
 
 尚未真机验证：

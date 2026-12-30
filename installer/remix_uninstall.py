@@ -146,8 +146,7 @@ def archive_paths(token):
         'system/vendor/unknown321/bin/zxremix-enable-adb.sh','data/rockbox-zx300','data/zx300-remix-first',
         'contents/.zx300a','contents/ZX300-Remix-Backups','contents/ZX300-Remix-Bootstrap-Backup',
         'contents/.zx300-remix-setup-token','contents/ZX300_REMIX_DISABLE']))
-    # Move the whole AstraPod directory once, including fonts and private caches.
-    paths=[p for p in paths if p!='contents/.zx300a/fonts-r14']
+    # Move the whole runtime data directory once, including private caches.
     pairs=[]
     for index,path in enumerate(paths):
         mount=path.split('/')[0]

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-// Native Sony album model + coverart provider; no AstraPod process or database.
+// Native Sony album model + coverart provider; no external process or database.
 import QtQuick 2.3
 Item {
     id: adapter

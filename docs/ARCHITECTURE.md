@@ -1,6 +1,6 @@
 # 当前模块图与状态
 
-当前参考配置使用 **Remix 自有 init、库存 qeglfs + Remix probe、PlayerService bridge、VPT-free**。WiFi 使用单独的 WiFi 模块；AstraPod 不在当前参考构建中。
+当前参考配置使用 **Remix 自有 init、库存 qeglfs + Remix probe、PlayerService bridge、VPT-free**。WiFi 使用单独的 WiFi 模块。
 
 ```mermaid
 flowchart TD
@@ -14,8 +14,6 @@ flowchart TD
   API --> WiFi[WiFi / wifictl.sh]
   WiFi --> WifiNet[用户 WiFi 或热点]
 ```
-
-AstraPod 仅保留源码和旧构建参考，不在当前参考配置的启动或播放路径中。
 
 ## 启动与显示
 
