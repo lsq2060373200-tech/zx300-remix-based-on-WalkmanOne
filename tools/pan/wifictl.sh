@@ -30,7 +30,14 @@ stop_dhcp() {
 }
 ensure_wpa() {
     if [ ! -S "$R/ctrl/wlan0" ]; then
-        [ -f "$D/wpa.conf" ] || { echo "no wpa.conf"; status failed; return 1; }
+        # A scan must work before any network is saved.  An empty control-only
+        # configuration is enough for wpa_supplicant to start and report scan
+        # results; the UI writes the real network block when the user connects.
+        if [ ! -f "$D/wpa.conf" ]; then
+            printf 'ctrl_interface=/tmp/cinder-wifi/ctrl\nupdate_config=1\n' > "$D/wpa.conf.new"
+            chmod 600 "$D/wpa.conf.new"
+            $B mv "$D/wpa.conf.new" "$D/wpa.conf"
+        fi
         "$T/wpa_supplicant" -B -D nl80211 -i wlan0 -c "$D/wpa.conf" >/dev/null 2>&1
         sleep 1
     fi
@@ -148,14 +155,25 @@ wifi-scan)
     wifi_power_on || { echo "wifi_power_on_failed"; status failed; exit 1; }
     ensure_wpa || exit 1
     "$T/wpa_cli" -p "$R/ctrl" -i wlan0 scan >/dev/null 2>&1
-    sleep 2
-    "$T/wpa_cli" -p "$R/ctrl" -i wlan0 scan_results
+    # The first scan after power-on often returns an empty list; keep polling.
+    out=
+    i=0
+    while [ $i -lt 10 ]; do
+        sleep 1
+        out=$("$T/wpa_cli" -p "$R/ctrl" -i wlan0 scan_results 2>/dev/null)
+        [ "$(printf '%s\n' "$out" | $B wc -l)" -gt 1 ] && break
+        i=$((i + 1))
+    done
+    printf '%s\n' "$out"
     ;;
 wifi-connect)
     wifi_connect_once
     rc=$?
-    if [ $rc -eq 3 ]; then
-        echo "reset after gateway failure"
+    if [ $rc -ne 0 ]; then
+        # A second connect often leaves the MTK data path dead: association
+        # reports COMPLETED but no frame reaches the AP, so DHCP gets no answer.
+        # Cycle the radio once and retry before reporting failure.
+        echo "radio reset after failure"
         status connecting
         if wifi_power_cycle; then
             wifi_connect_once
@@ -164,7 +182,7 @@ wifi-connect)
         status failed
         exit $rc
     fi
-    exit $rc
+    exit 0
     ;;
 wifi-reset)
     status connecting
