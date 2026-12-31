@@ -28,7 +28,7 @@ ZX300_RUST_LITE=1 sh tools/build_cloud_music.sh
 sh scripts/build_first_install_native.sh
 ```
 
-`scripts/build_first_install_native.sh` 仍会构建 launcher 之外的 native 组件、bridge 协议 helper 和 `lms-player`；它不再依赖旧上游播放器源码。`tools/build_native_cloud.sh` 不再依赖旧上游源码目录，并同时生成 `lms-player` 与当前 QML。
+`scripts/build_first_install_native.sh` 仍会构建 launcher 之外的 native 组件和 bridge 协议 helper；它不再依赖旧上游播放器源码。`tools/build_native_cloud.sh` 不再依赖旧上游源码目录。
 
 ## 源码布局
 

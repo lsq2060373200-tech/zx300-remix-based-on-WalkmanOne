@@ -10,7 +10,6 @@
 
 #include <arpa/inet.h>
 #include <atomic>
-#include <cctype>
 #include <cerrno>
 #include <cstdarg>
 #include <cstdint>
@@ -694,20 +693,12 @@ static void start_fx_http() {
     logline("fx http ready port=18756");
 }
 
-static int build_cloud_sequence(const char *path, const std::string &format_hint) {
+static int build_cloud_sequence(const char *path) {
     std::string uri(path);
-    int fmt = -1;
-    if (!format_hint.empty()) {
-        // An LMS /stream.* URL never reflects the real codec in its suffix.
-        // Let the caller supply the extension so Sony's own mapper decides
-        // whether the stock decoder can handle it.
-        fmt = psu::psk::FileUtil::GetFormatFromFilename("/dummy." + format_hint);
-    } else {
-        fmt = psu::psk::FileUtil::GetFormatFromFilename(uri);
-        if (fmt < 0) {
-            std::string ext = uri_extension(uri);
-            if (!ext.empty()) fmt = psu::psk::FileUtil::GetFormatFromFilename("/dummy" + ext);
-        }
+    int fmt = psu::psk::FileUtil::GetFormatFromFilename(uri);
+    if (fmt < 0) {
+        std::string ext = uri_extension(uri);
+        if (!ext.empty()) fmt = psu::psk::FileUtil::GetFormatFromFilename("/dummy" + ext);
     }
     if (fmt < 0) return -1;
     std::string json = "{\"uri\":\"/\",\"format\":-1,\"children\":[{\"uri\":\"";
@@ -1026,7 +1017,7 @@ static void stock_tree_info_reply(int fd) {
           g_stock_mark_valid.load() ? 1 : 0);
 }
 
-static int take_over(const char *path, const std::string &format_hint) {
+static int take_over(const char *path) {
     std::lock_guard<std::mutex> op(g_op);
     void *target = g_target.load();
     if (!target) return -10;
@@ -1042,15 +1033,14 @@ static int take_over(const char *path, const std::string &format_hint) {
         }
     }
     if (!stock && !was_cloud) return -12;
-    int rc = build_cloud_sequence(path, format_hint);
+    int rc = build_cloud_sequence(path);
     if (rc != 0) return rc;
     auto cloud = g_cloud_seq;
     bool had_cloud = was_cloud;
     if (!had_cloud) fx_enter_cloud();
     g_cloud.store(true);
     int src = g_real_setseq(target, cloud);
-    logline("takeover path=%s format=%s setseq=%d", path,
-            format_hint.empty() ? "-" : format_hint.c_str(), src);
+    logline("takeover path=%s setseq=%d", path, src);
     if (src != 0) {
         if (!had_cloud) { fx_leave_cloud(); g_cloud.store(false); }
         return -20;
@@ -1361,26 +1351,7 @@ extern "C" void handle_bridge_command(int fd, const char *cmd) {
         return;
     }
     if (!strncmp(cmd, "TAKEOVER ", 9)) {
-        std::string arg(cmd + 9);
-        std::string format_hint;
-        size_t sp = arg.find_last_of(' ');
-        if (sp != std::string::npos && sp + 8 < arg.size() &&
-            arg.compare(sp + 1, 7, "format=") == 0) {
-            format_hint = arg.substr(sp + 8);
-            arg.resize(sp);
-            for (char &ch : format_hint) {
-                ch = (char)tolower((unsigned char)ch);
-            }
-            bool valid = !format_hint.empty() && format_hint.size() <= 8;
-            for (char ch : format_hint) {
-                if (!isalnum((unsigned char)ch)) valid = false;
-            }
-            if (!valid) {
-                reply(fd, "ERR takeover=bad_format\n");
-                return;
-            }
-        }
-        int rc = take_over(arg.c_str(), format_hint);
+        int rc = take_over(cmd + 9);
         reply(fd, rc == 0 ? "OK\n" : "ERR takeover=%d\n", rc);
         return;
     }

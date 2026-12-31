@@ -25,12 +25,6 @@ $B rm -f /tmp/zx-dav2-wifi.pid
 if test ! -e /contents/ZX300_DAV_DISABLE && test -f /data/zx-dav2/wifi-watch.sh; then
     $B setsid $B sh /data/zx-dav2/wifi-watch.sh >/tmp/zx-dav2-wifi-boot.log 2>&1 &
 fi
-# SlimProto LMS adapter.  It waits for LMS/WiFi; the LMS page requests WiFi on demand.
-if test ! -e /contents/ZX300_LMS_DISABLE && test -x /system/vendor/rockbox-zx300/network/lms-player; then
-    if ! $B pidof lms-player >/dev/null 2>&1; then
-        $B setsid /system/vendor/rockbox-zx300/network/lms-player </dev/null >/tmp/lms-player.out 2>&1 &
-    fi
-fi
 # Private endpoint supplied by the launcher; never accept arbitrary JavaScript.
 read port token < /tmp/zx300-cloud-endpoint
 case "$port" in ''|*[!0-9]*) exit 2;; esac

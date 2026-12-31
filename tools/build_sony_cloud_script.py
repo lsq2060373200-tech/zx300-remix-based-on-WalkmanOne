@@ -9,7 +9,6 @@ p=argparse.ArgumentParser();p.add_argument('--output',type=Path)
 a=p.parse_args();out=a.output or r/'build/sony-cloud-r31/sony-cloud-body.js';out.parent.mkdir(exist_ok=True)
 entry=(r/'resources/sony-cloud/SonyCloudEntry.qml').read_text(encoding='utf-8')
 webdav=(r/'resources/sony-cloud/SonyWebDavEntry.qml').read_text(encoding='utf-8')
-lms=(r/'resources/sony-cloud/SonyLmsEntry.qml').read_text(encoding='utf-8')
 app=(r/'resources/sony-cloud/NativeCloud.qml').read_text(encoding='utf-8')
 # Use typed Qt item references: a deleted helper must invalidate the shell.
 # Both library entries can be reparented under a Sony page after startup.
@@ -18,7 +17,6 @@ fields="""
  property Item shellNativePage:null
  property Item shellEntry:null
  property Item shellWebDav:null
- property Item shellLms:null
  property Item shellMotion:null"""
 if 'property bool shellReady:' not in app:
     fields+='\n property bool shellReady:false'
@@ -53,11 +51,10 @@ function mounted(item,name){
 function complete(a){
  if(!a||a.objectName!=="ZX300NativeCloud"||a.parent!==root||
     a.shellFingerprint!==fingerprint||a.api!==launchUrl.slice(0,-4))return false;
- var b=a.shellNativePage,e=a.shellEntry,d=a.shellWebDav,l=a.shellLms,m=a.shellMotion;
+ var b=a.shellNativePage,e=a.shellEntry,d=a.shellWebDav,m=a.shellMotion;
  return mounted(b,"ZX300SonyNativePageBridge")&&b.nativeApp===a&&b.swipe===swipeItem&&!b.stopped&&
         mounted(e,"ZX300SonyCloudEntry")&&e.nativeApp===a&&e.swipe===swipeItem&&e.launchUrl===launchUrl&&
         mounted(d,"ZX300SonyWebDavEntry")&&d.nativeApp===a&&d.swipe===swipeItem&&
-        mounted(l,"ZX300SonyLmsEntry")&&l.nativeApp===a&&l.swipe===swipeItem&&
         mounted(m,"ZX300SonyScrollMotion")&&m.swipe===swipeItem&&m.style===viewstyle&&m.preserveNativePageMotion===true;
 }
 // A late acknowledgement may redeliver the same shell. Preserve all live
@@ -67,7 +64,7 @@ for(var n=0;n<root.children.length;n++){
  if(current&&current.objectName==="ZX300NativeCloud"&&current.shellReady===true&&complete(current))
     return "ZX300_CLOUD_"+"READY_"+tag;
 }
-function collect(p,d,a){if(!p||d>12)return;if(p.objectName==="ZX300SonyNativePageBridge"||p.objectName==="ZX300SonyWebDavEntry"||p.objectName==="ZX300SonyLmsEntry"||p.objectName==="ZX300SonyCloudEntry"||p.objectName==="ZX300NativeCloud"||p.objectName==="ZX300SonyScrollMotion"||p.objectName==="ZX300SonyPageMotion"||p.objectName==="ZX300SonyTrackRows"){a.push(p);return;}var c=p.children||[];for(var i=0;i<c.length;i++)collect(c[i],d+1,a);}
+function collect(p,d,a){if(!p||d>12)return;if(p.objectName==="ZX300SonyNativePageBridge"||p.objectName==="ZX300SonyWebDavEntry"||p.objectName==="ZX300SonyCloudEntry"||p.objectName==="ZX300NativeCloud"||p.objectName==="ZX300SonyScrollMotion"||p.objectName==="ZX300SonyPageMotion"||p.objectName==="ZX300SonyTrackRows"){a.push(p);return;}var c=p.children||[];for(var i=0;i<c.length;i++)collect(c[i],d+1,a);}
 var old=[];collect(root,0,old);
 // The library may reparent our entries below the legacy tree scan's limit.
 // Follow only the registered shell's own links, without scanning deeper.
@@ -80,7 +77,6 @@ for(var i=0,count=old.length;i<count;i++){
  if(owner.objectName!=="ZX300NativeCloud"||owner.parent!==root||!owner.shellFingerprint)continue;
  reclaim(owner,owner.shellEntry,"ZX300SonyCloudEntry");
  reclaim(owner,owner.shellWebDav,"ZX300SonyWebDavEntry");
- reclaim(owner,owner.shellLms,"ZX300SonyLmsEntry");
  reclaim(owner,owner.shellNativePage,"ZX300SonyNativePageBridge");
  reclaim(owner,owner.shellMotion,"ZX300SonyScrollMotion");
 }
@@ -99,8 +95,6 @@ var o=Qt.createQmlObject('''+qml_json(entry)+''',root,"ZX300SonyCloudEntry.qml")
 o.rootItem=root;o.swipe=swipeItem;o.nativeApp=app;o.launchUrl=launchUrl;app.shellEntry=o;o.refresh();
 var d=Qt.createQmlObject('''+qml_json(webdav)+''',root,"ZX300SonyWebDavEntry.qml");
 d.rootItem=root;d.swipe=swipeItem;d.nativeApp=app;app.shellWebDav=d;d.refresh();
-var l=Qt.createQmlObject('''+qml_json(lms)+''',root,"ZX300SonyLmsEntry.qml");
-l.rootItem=root;l.swipe=swipeItem;l.nativeApp=app;app.shellLms=l;l.refresh();
 var motion=Qt.createQmlObject('''+qml_json(motion)+''',root,"ZX300SonyScrollMotion.qml");
 // Qt 5.3 must retain Sony's original Animator targets across scene graph resume.
 motion.preserveNativePageMotion=true;
