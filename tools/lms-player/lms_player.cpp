@@ -62,6 +62,17 @@ static std::string g_fallback_ext;
 static int g_last_cur = -1;
 static uint64_t g_last_cur_ms = 0;
 static int g_lms_duration_ms = 0;
+// LMS reports seek positions as song->startOffset() + player elapsed. Our
+// native URL is the whole file, so when LMS restarts the stream at an offset
+// the stock player must seek there too, and STAT elapsed must be relative to
+// that base or LMS would double count it.
+static int g_stream_offset_ms = 0;
+static int g_elapsed_base_ms = 0;
+static bool g_elapsed_valid = false;
+static int g_seek_target_ms = 0;
+static uint64_t g_seek_due_ms = 0;
+static int g_seek_tries = 0;
+static bool g_seek_done = true;
 static bool g_watch_native = false;
 static bool g_fell_back = false;
 static uint64_t g_watch_start_ms = 0;
@@ -206,10 +217,13 @@ static void send_stat(const char *event, uint32_t server_ts_raw) {
     put16(p, 31, 0xffff);
     put32(p, 33, (uint32_t)now_ms());
     int cur = 0, dur = 0, cloud = 0, paused = 0;
-    if (bridge_status(&cur, &dur, &cloud, &paused)) {
-        if (cur > 0) put32(p, 45, (uint32_t)(cur / 1000));
-        put32(p, 51, (uint32_t)cur);
+    int elapsed = 0;
+    if (bridge_status(&cur, &dur, &cloud, &paused) && g_elapsed_valid) {
+        elapsed = cur - g_elapsed_base_ms;
+        if (elapsed < 0) elapsed = 0;
     }
+    if (elapsed > 0) put32(p, 45, (uint32_t)(elapsed / 1000));
+    put32(p, 51, (uint32_t)elapsed);
     put32(p, 55, server_ts_raw);
     put16(p, 59, 0);
     send_all(g_lms_fd, p, sizeof p);
@@ -267,6 +281,13 @@ static void close_stream(bool restore) {
     g_last_cur = -1;
     g_last_cur_ms = 0;
     g_lms_duration_ms = 0;
+    g_stream_offset_ms = 0;
+    g_elapsed_base_ms = 0;
+    g_elapsed_valid = false;
+    g_seek_target_ms = 0;
+    g_seek_due_ms = 0;
+    g_seek_tries = 0;
+    g_seek_done = true;
     g_watch_native = false;
     g_fell_back = false;
     g_watch_start_ms = 0;
@@ -402,10 +423,11 @@ static double lms_json_double(const std::string &json, const char *key) {
 }
 
 static void lms_current_track(int port, unsigned long long *id, std::string *ext,
-                              int *duration_ms) {
+                              int *duration_ms, int *time_ms) {
     if (id) *id = 0;
     if (ext) ext->clear();
     if (duration_ms) *duration_ms = 0;
+    if (time_ms) *time_ms = 0;
     std::string mac;
     char part[8];
     for (int i = 0; i < 6; ++i) {
@@ -419,6 +441,10 @@ static void lms_current_track(int port, unsigned long long *id, std::string *ext
     if (duration_ms) {
         double dur = lms_json_double(json, "duration");
         if (dur > 0) *duration_ms = (int)(dur * 1000.0 + 0.5);
+    }
+    if (time_ms) {
+        double t = lms_json_double(json, "time");
+        if (t > 0) *time_ms = (int)(t * 1000.0 + 0.5);
     }
     // The top-level envelope also has an "id"; only look inside playlist_loop.
     size_t loop = json.find("\"playlist_loop\"");
@@ -540,7 +566,24 @@ static void process_takeover_result() {
     if (ok) {
         g_ready = true;
         g_bridge_active = true;
+        g_elapsed_valid = true;
         g_last_cur = -1;
+        if (kind == 1) {
+            g_elapsed_base_ms = g_stream_offset_ms;
+            if (g_stream_offset_ms > 0) {
+                g_seek_target_ms = g_stream_offset_ms;
+                g_seek_due_ms = now_ms() + 400;
+                g_seek_tries = 0;
+                g_seek_done = false;
+            } else {
+                g_seek_done = true;
+            }
+        } else {
+            // The LMS stream already starts at the seek/resume offset.
+            g_elapsed_base_ms = 0;
+            g_seek_target_ms = 0;
+            g_seek_done = true;
+        }
         set_status("playing", "playing through the stock Sony engine");
         // Sony's extension mapper accepts some extensions its decoder cannot
         // play at all (e.g. Ogg Vorbis, Opus, WavPack on this firmware).
@@ -589,7 +632,16 @@ static bool start_stream(const std::string &header, uint32_t ip_be,
     int webport = port_be ? (int)ntohs(port_be) : 9000;
     unsigned long long id = 0;
     std::string track_ext;
-    lms_current_track(webport, &id, &track_ext, &g_lms_duration_ms);
+    int lms_time_ms = 0;
+    lms_current_track(webport, &id, &track_ext, &g_lms_duration_ms, &lms_time_ms);
+    // A seek (or a resume after reconnect/reboot) restarts the stream at a
+    // non-zero start offset: LMS reports startOffset + player elapsed, and
+    // our STAT elapsed is 0 until this new stream is taken over. A new track
+    // starts at offset 0, so a non-zero time here means "seek/resume".
+    bool seek = (id > 0 && lms_time_ms >= 1000);
+    g_stream_offset_ms = seek ? lms_time_ms : 0;
+    logf_("track id=%llu ext=%s duration=%d time=%d seek=%d", id,
+          track_ext.c_str(), g_lms_duration_ms, lms_time_ms, seek ? 1 : 0);
     if (id > 0 && !track_ext.empty() && native_ext_supported(track_ext)) {
         char ipstr[INET_ADDRSTRLEN];
         struct in_addr ia;
@@ -629,6 +681,37 @@ static void check_native_watch() {
     logf_("native playback did not start; falling back to LMS stream");
     g_ready = false;
     start_takeover(g_fallback_url, g_fallback_ext, 2);
+}
+
+static void check_pending_seek() {
+    if (g_seek_done || !g_ready || !g_bridge_active) return;
+    if (g_seek_target_ms <= 0) {
+        g_seek_done = true;
+        return;
+    }
+    uint64_t now = now_ms();
+    if (now < g_seek_due_ms) return;
+    int cur = 0, dur = 0, cloud = 0, paused = 0;
+    if (!bridge_status(&cur, &dur, &cloud, &paused)) return;
+    if (g_seek_tries > 0 && cur >= g_seek_target_ms - 500) {
+        g_seek_done = true;
+        logf_("seek confirmed target=%d cur=%d tries=%d", g_seek_target_ms, cur,
+              g_seek_tries);
+        return;
+    }
+    if (g_seek_tries >= 6) {
+        g_seek_done = true;
+        logf_("seek not confirmed target=%d cur=%d tries=%d", g_seek_target_ms,
+              cur, g_seek_tries);
+        return;
+    }
+    char cmd[64];
+    snprintf(cmd, sizeof cmd, "SEEK %d", g_seek_target_ms);
+    bool ok = bridge_command(cmd);
+    g_seek_tries++;
+    logf_("seek try=%d target=%d ok=%d cur=%d", g_seek_tries, g_seek_target_ms,
+          ok ? 1 : 0, cur);
+    g_seek_due_ms = now + 400;
 }
 
 static void finish_track() {
@@ -816,6 +899,7 @@ int main(int argc, char **argv) {
             send_stat("STMt", 0);
         }
         process_takeover_result();
+        check_pending_seek();
         check_native_watch();
         finish_track();
     }

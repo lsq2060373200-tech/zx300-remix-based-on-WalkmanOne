@@ -37,9 +37,10 @@ HELO 能力按顺序 `dsf,dff,wav,alc,flc,mp3`（顺序决定 LMS 选哪个转�
 1. 收到 `strm-s`：映射 strm 格式字节到扩展名，保存 `/stream.mp3?player=...` 作为回退 URL。
 2. 发 `STMc`、`STMs`（提前标记开始，供 LMS 推进索引），等待 120ms，查询当前曲目 `id` 与 URL 扩展名。
 3. 异步 `TAKEOVER http://<lms-host>:9000/music/<id>/download format=<ext>`；bridge 返回 `OK` 后进入播放状态。若主 URL 失败且扩展名/格式可回退，则 `TAKEOVER` 回退到 `/stream.mp3`（hint 用 strm 格式扩展名）。原生 TAKEOVER 成功后若 5 秒内 bridge 仍无 `cur`/`total`（Sony 映射接受但解码器放不了），也自动发同样的回退 TAKEOVER。
-4. 暂停/恢复/停止：`strm-p` → bridge `PAUSE 1` + `STMp`；`strm-u` → `PAUSE 0` + `STMr`；`strm-q/f` → `RESTORE` + `STMf`。
-5. 曲尾：bridge `cur >= total - 500`，或 `cur` 停滞 ≥2.5s 且接近总长（用于无长度回退流/编码器延迟）时向 LMS 发 `STMd`；LMS 自动推进队列，adapter 再处理下一首。`strm-a`（skip-ahead）目前忽略。
-6. 每条曲目一个 generation；TAKEOVER 结果带 generation 记录，旧流/旧响应不会串到新曲目。
+4. Seek/续播：LMS 进度条 Seek 会先 `_Stop`（`strm q`），再以新的 `startOffset` 重启流（新 `strm s`）。adapter 在接管成功前 STAT elapsed 恒报 0；STMs 后 120ms 查到的 `status.time` 若 ≥1s 即视为 Seek/续播（新曲 time≈0 不触发）。原生带长度路径在 TAKEOVER 成功后会向 bridge 发 `SEEK <time>`，每 400ms 重试/确认、最多 6 次，并把 STAT elapsed 改为 `bridge cur - offset`，避免 LMS 的 `startOffset + player elapsed` 重复计算。回退到 LMS `/stream.mp3` 时由 LMS 服务端从偏移开始发流，base 为 0。设备重启、断线重连后的续播也走此路径。
+5. 暂停/恢复/停止：`strm-p` → bridge `PAUSE 1` + `STMp`；`strm-u` → `PAUSE 0` + `STMr`；`strm-q/f` → `RESTORE` + `STMf`。
+6. 曲尾：bridge `cur >= total - 500`，或 `cur` 停滞 ≥2.5s 且接近总长（用于无长度回退流/编码器延迟）时向 LMS 发 `STMd`；LMS 自动推进队列，adapter 再处理下一首。`strm-a`（sync skip-ahead）仍未映射。
+7. 每条曲目一个 generation；TAKEOVER 结果带 generation 记录，旧流/旧响应不会串到新曲目。
 
 ## 构建与安装
 
@@ -50,7 +51,7 @@ HELO 能力按顺序 `dsf,dff,wav,alc,flc,mp3`（顺序决定 LMS 选哪个转�
 
 安装位置：
 
-- `/system/vendor/rockbox-zx300/network/lms-player`（255,256 字节，SHA-256 `a95b8e69f23faeda854cd7eb87112435d8d7c592f45bc6071d32a6196301d79b`）
+- `/system/vendor/rockbox-zx300/network/lms-player`（254,872 字节，SHA-256 `151c3935b1ec094bff9f9f12a0e3ab9408ed08765dd615430549fcbcbc7ba216`）
 - `/system/vendor/rockbox-zx300/libzx300_player_bridge.so`（313,864 字节，SHA-256 `db159b031f8847ff47d96f7b21bc1f44f545019e579bab7be6c47f482a97906e`；`TAKEOVER <url> format=<ext>`）
 - `/system/vendor/rockbox-zx300/sony-cloud-body.js`（未变，`eeb2339ab4e1aa379153e3ca6b3c4ce3563130d567ee3427f09fc1b065439c5e`）
 - `/system/vendor/rockbox-zx300/sony-cloud-entry.sh`（未变，`94f5ae3fe4c8dd55b7d6b5de8f8bd1fd31b6504c146cff35d728b6d17d9c6e52`）
@@ -71,13 +72,14 @@ HELO 能力按顺序 `dsf,dff,wav,alc,flc,mp3`（顺序决定 LMS 选哪个转�
 - APE `28554`：format `ape`，总长 216.360s。
 - 本地样本经 bridge 直接 TAKEOVER（不经 LMS）：AAC 3.209s、WMA 3.195s 原生播完；Ogg Vorbis（2 个样本）、Opus、WavPack 均 `TAKEOVER OK` 但 5 秒内无进度（`cur=0 total=0`），由 adapter 的 5 秒监控回退 LMS 流；MPC 无可用样本，走同一回退兜底。
 - 暂停/恢复：bridge `paused` 1↔0，进度冻结/继续。
+- Seek/续播（Daphile/其他控制器的进度条）：FLAC `22324` 上 `time 20` → 日志 `time=20000 seek=1`，bridge `SEEK 20000` 确认 `cur=20112`，LMS `time` 为 20.69s；`time 5` 确认 `cur=5202`；`time 28` 后播完并自动切到 MP3 `23852`。MP3 `23852` 上 `time 60` 确认 `cur=60104`；暂停中 `time 100` 再恢复 → 确认 `cur=100010`、LMS `time` 101.30s。设备重启后 LMS 自动续播 `time=154000` → `SEEK 154000` 确认 `cur=154106`；WiFi 断线重连后续播 `time=109000` → 确认 `cur=109104`。
 - `/system` 只读；开机无 WiFi 自动连接。
 
 ## 已知限制
 
-- `strm-a`（LMS 队列 Seek）未映射；播放器内部的 bridge Seek 在带长度 URL 下可用（已用 bridge-ctl Seek 验证曲尾自动切歌）。
-- 重连 LMS 时若 LMS 处于播放态，LMS 可能从断点续播；当前 adapter 会用整首曲目 URL 从头播放，LMS 显示的时间由本设备上报，不会延续续播偏移。
-- bridge 的 Unix socket 只在库存 app 调用过 `SetTrackSequence` 后出现；设备重启后如果还没有任何库存播放动作，LMS 自动续播的第一次 `TAKEOVER` 可能失败（此时需先让库存队列播放/恢复一次，或在 LMS 里重新点一首歌）。
+- `strm-a`（sync skip-ahead，同步修正用）仍未映射；进度条 Seek/续播通过 LMS 的 `time` 重启路径工作，已验证。
+- bridge 的 Unix socket 只在库存 app 调用过 `SetTrackSequence` 后出现；设备重启后如果还没有任何库存播放动作，LMS 自动续播的第一次 `TAKEOVER` 可能失败（此时需先让库存队列播放/恢复一次，或在 LMS 里重新点一首歌）。这一条与 Seek 本身无关，仍是既有依赖。
+- Seek 只在原生带长度路径上实测（FLAC/MP3）；Ogg/Opus/WavPack/MPC 等走 5 秒回退的格式，Seek 时先试原生（无进度）再回退 LMS 流，可能多等 5 秒；回退流从 LMS 服务端偏移开始，尚未用库内对应格式曲目端到端验证。
 - 白名单里的 Ogg/Opus/WavPack/MPC 在本机库存解码器上不会原生起播（AAC/WMA 可以）；adapter 5 秒无进度后回退 LMS `/stream.mp3`（无 `Content-Length`，末尾约 5.4 秒可能丢失，自动下一首靠停滞/时长补偿）。白名单外的格式和失败主 URL 也走同一回退。该 5 秒监控与回退尚未用 LMS 曲库中的对应格式曲目端到端验证（曲库没有 Ogg/Opus/WavPack/MPC 曲目），但回退 TAKEOVER 本身已在自动下一首的回退路径上验证过。
 - 状态页不是曲库浏览页；曲库选择、队列和下一首仍用手机 xTune 或 LMS Web。
 - 页面 WiFi 控制复用 `zxdav` 的本地接口；如果禁用 `zxdav`/文件共享服务，页面不会自动联网，需要先恢复该服务。
