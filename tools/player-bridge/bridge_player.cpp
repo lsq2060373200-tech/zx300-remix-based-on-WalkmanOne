@@ -272,7 +272,10 @@ static bool resolve_audio_path(const char *path, char *out, size_t outsz) {
     if (!strncmp(folder, "i:", 2)) { base = "/contents/MUSIC"; rel = folder + 2; }
     else if (!strncmp(folder, "sd:", 3)) { base = "/contents_ext/MUSIC"; rel = folder + 3; }
     else if (*folder == '/') { base = ""; rel = folder; }
-    else return false;
+    /* Older downloaders published a bare folder name such as "NetEase".
+     * The UI side already treats a bare name as internal storage, so accept
+     * the same contract here instead of failing the whole offline track. */
+    else { base = "/contents/MUSIC"; rel = folder; }
     while (*rel == '/') rel++;
     const char *nm = name;
     while (*nm == '/') nm++;
