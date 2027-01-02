@@ -285,7 +285,7 @@ static void check_pcm_power(void){
     snprintf(expected,sizeof(expected),"%llu balanced 42000 65536 0 0 1 0 -1 -1 -1 -1 -1 240 2 1 1 -1 -1\n",
              (unsigned long long)tick);
     assert(!strcmp(trace,expected));
-    assert(!native_playback_wake);
+    assert(native_playback_wake);
     incoming="{\"pcmBufferMs\":240,\"pcmLatency\":1.5}\n";
     native_playback_tick();assert(!native.pcm_latency);
     incoming=report;native_playback_tick();

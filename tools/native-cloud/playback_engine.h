@@ -6,10 +6,12 @@ static bool native_pause_pending(void){
 }
 static bool native_should_wake(void){
     if(decoder_power_pending())return decoder_power_hold();
-    /* Normal cloud playback is kept awake by the QML probe's PlayState sync.
-     * The native playback lease remains for decoder power handoff and the
-     * short pause handoff until the child confirms audio release. */
-    return native.active&&native_pause_pending();
+    /* Keep the native playback lease as an independent fallback while the
+     * cloud is playing. The probe normally disables AutoSleep; this lease
+     * overlaps it without adding a suspend window. Release after pause
+     * confirmation except during the short pause handoff. */
+    return native.active&&native_playback_pending()&&
+           (!native.paused||native_pause_pending());
 }
 static bool native_stream_should_wake(void){
     return native.active&&(native.waiting||native.player>0)&&
