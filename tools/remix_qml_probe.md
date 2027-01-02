@@ -1,4 +1,4 @@
-# Remix QML probe (no Wampy qeglfs)
+﻿# Remix QML probe (no Wampy qeglfs)
 
 This is the B-route replacement for the old Wampy `libqeglfs` probe. The stock
 Sony `libqeglfs.so` (SHA-256 `3940ef43...`) remains installed. The Remix probe
@@ -98,12 +98,12 @@ zig c++ -target arm-linux-gnueabihf.2.23 -shared -fPIC -std=gnu++11 -O2 \
   -o libremix_qml_probe.so
 ```
 
-The unstripped reference-device build for this revision is 291,360 bytes,
-SHA-256 `f6e6643b7ade28ab066fb264060fcd795f3e3b396b6c17bde9b5f1e5d22045cf`.
-The repository asset is stripped with `zig objcopy --strip-all`: 41,216 bytes,
-SHA-256 `77f124c509bd32927cfec5330eebfaac03357b8b7361a1ce7031bc61d48bd538`.
+The unstripped device build for this revision is 297,968 bytes,
+SHA-256 `5f84e686a38fa9597beb14d63a0735857d23710afa8d8c8a869a6aa2f23d1dc9`.
+The repository asset is stripped with `zig objcopy --strip-all`: 42,632 bytes,
+SHA-256 `d2c5548578e5094d15aab1c54745cc6d8d705e7c5d185c6e003f2de752651bb8`.
 `installer/remix.py` also accepts the previous unstripped and stripped builds
-(`e7569e98...`, `37bcc5f9...`, `7d3499b0...`) so older installations can
+(`e7569e98...`, `37bcc5f9...`, `7d3499b0...`, `77f124c5...`) so older installations can
 update in place.
 
 ## Verification

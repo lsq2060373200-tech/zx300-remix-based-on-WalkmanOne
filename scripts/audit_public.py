@@ -7,7 +7,7 @@ paths=subprocess.check_output(['git','ls-files','-z'],cwd=root).decode().split('
 # Public, reproducible binaries are allowed only when their source and license
 # are in the repository.  Keep the exact digests pinned so silent changes fail.
 PUBLIC_BINARIES={
- 'resources/remix-qml-probe/libremix_qml_probe.so': '77f124c509bd32927cfec5330eebfaac03357b8b7361a1ce7031bc61d48bd538',
+ 'resources/remix-qml-probe/libremix_qml_probe.so': 'd2c5548578e5094d15aab1c54745cc6d8d705e7c5d185c6e003f2de752651bb8',
  'resources/audiobook-resume/libScreenshotShared.so': '36a180482c83c69eac169129fc0105bc1644966919fcb27a7d8bf6b1d846ae94',
  'resources/audiobook-resume/libaudiobookresume.so': '8293d16e7c9d9041997e973d0b18f1905a46c3c1598adc934c469f418f6183fa',
 }
