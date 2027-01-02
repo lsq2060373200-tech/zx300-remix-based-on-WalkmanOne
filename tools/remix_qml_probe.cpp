@@ -80,7 +80,9 @@ QObject *gReceiver = nullptr;
 /* The Sony bridge takes over PlayerService at the low level. The stock audio
  * source therefore never learns that the cloud track is playing, and PowerSave
  * still suspends the player ten seconds after display-off. This helper mirrors
- * the bridge's actual cloud play/pause state into the stock AudioSourceMgr.
+ * the bridge's cloud session into the stock AudioSourceMgr. A paused session
+ * is also kept in the play state because Sony's AutoSleepTimer suspend path
+ * cannot resume a bridge session; that leaves the power key unable to wake.
  * The disable marker is only for staged verification and emergency rollback. */
 QPointer<QObject> gBpcItem;
 QPointer<QObject> gBpc;
@@ -288,8 +290,10 @@ static bool invokeAudioState(int state, bool verbose)
         int value = state;
         bool ok = method.invoke(object, Qt::DirectConnection,
                                 QGenericArgument(type.constData(), &value));
-        probeLog("power-sync invoke state=%d type=%s ok=%d",
-                 state, type.constData(), ok ? 1 : 0);
+        if (verbose) {
+            probeLog("power-sync invoke state=%d type=%s ok=%d",
+                     state, type.constData(), ok ? 1 : 0);
+        }
         if (ok)
             return true;
         QByteArray alternate = type.contains("::")
@@ -313,9 +317,9 @@ static void powerSyncTick()
         return;
     time_t now = time(nullptr);
     if (desired == gPowerApplied) {
-        /* A track transition can rebuild the stock player while the bridge
-         * stays in the same play state. Reassert play every 2 seconds so
-         * PowerSave never starts AutoSleepTimer from stale player state. */
+        /* State changes and track transitions can override or rebuild the
+         * stock player. Reassert the cloud wake state every 2 seconds so
+         * PowerSave never starts AutoSleepTimer. */
         if (desired != 1 || now - gPowerLastApply < 2)
             return;
     }
@@ -389,8 +393,14 @@ static void pollBridgePower()
     if (!readBridgePower(&cloud, &paused))
         return;
     if (cloud) {
+        /* Keep AutoSleep disabled for the whole cloud session, including
+         * pause. Sony's PlayControllerWrapper cannot safely suspend/resume a
+         * bridge session: AutoSleepTimer logs Suspend/Resume errors and the
+         * power key then cannot wake the display. Reporting pause here would
+         * let AutoSleepTimer run once the display times out. */
+        (void)paused;
         gPowerCloudSeen.store(true);
-        gPowerDesired.store(paused ? 2 : 1);
+        gPowerDesired.store(1);
     } else if (gPowerCloudSeen.exchange(false)) {
         gPowerDesired.store(2);
     }

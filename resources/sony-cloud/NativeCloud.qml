@@ -119,6 +119,11 @@ Rectangle {
  property int lyricSeen: -1
  property int offset: 0
  property int total: 0
+ // 喜欢的音乐（favorites）只返回固定分页，顺序与点红心的时间无关；
+ // 账号自带的「喜欢的音乐」歌单保留了收藏顺序，探测一次 id 后复用。
+ property string favListId: ""
+ property bool favWant: false
+ property string favWantTitle: ""
  property string listing: ""
  readonly property int listPageSize:page==="list"&&(listing==="daily"||listing==="playlists"||listing==="albums"||listing==="playlist")?10:20
  property string playlistId: ""
@@ -815,6 +820,16 @@ Rectangle {
     else readCatalog(player.catalog,player.catalogTotal,true);
     return;
    }
+   // 离线单曲播放的队列只有一首且不带 catalog，直接取 queue 会只剩
+   // 「1 / 1」。这种情况改用本地缓存列表，保留应有的封面墙。
+   if(player.offlineOnly&&!player.catalog){
+    var fb=cachedHasGroups?cachedFlatTracks():[];
+    if(fb.length>1){
+     var at=0,sid=String((player.song&&player.song.id)||"");
+     for(var k=0;k<fb.length;k++)if(String(fb[k].id)===sid){at=k;break;}
+     go("flow","封面浏览",fb,"cached",at);return;
+    }
+   }
    var q=sessionData.queue||[];
    if(!q.length){notice="播放队列为空";return;}
    go("flow","封面浏览",q,player.offlineOnly?"cached":"queue",player.index);
@@ -1285,7 +1300,7 @@ Rectangle {
   }
   return id;
  }
- function load(kind,title,id){cancelCatalog();catalogRefreshTried=false;go("list",title);listing=kind;playlistId=id||"";rows=[];offset=0;total=0;fetchRows();}
+ function load(kind,title,id){if(kind==="favorites"){if(favWant)return;favWant=true;favWantTitle=title||"喜欢的歌曲";if(favListId){kind="playlist";id=favListId;title=favWantTitle;}else{action("playlists","0");return;}}cancelCatalog();catalogRefreshTried=false;go("list",title);listing=kind;playlistId=id||"";rows=[];offset=0;total=0;fetchRows();}
  readonly property bool dailyList:page==="list"&&listing==="daily"
  readonly property string dailyHint:!networkConnected?(wifiConnecting?"正在连接 WiFi…":"连接 WiFi 后查看"):clockNeedsSync?"请先校准播放器时间":
     sessionData.accountExpired?"登录已失效，轻点重新登录":!accountSaved?"登录后查看专属推荐":"按你的听歌喜好每天更新"
@@ -1732,6 +1747,7 @@ Rectangle {
     rows=[];notice="";showToast("已忽略此热点");
    }else if(!s.message)notice="正在核对热点状态，请稍后再试";
   }
+  else if(k==="playlists"&&favWant){var fl=String(r||"").split("\n"),fid="";for(var fi=0;fi<fl.length;fi++){var ff=fl[fi].split("\t");if(ff.length>=4&&/^\d+$/.test(ff[0])&&ff[2].indexOf("喜欢的音乐")>=0){fid=ff[0];break;}}favWant=false;if(fid){favListId=fid;load("playlist",favWantTitle,fid);}else{notice="没找到喜欢的音乐歌单，请重试";}}
   else if(k==="account")consumeAccount(s,r);
   else if(k==="fm")acceptFmResult(r);
   else if(k==="daily")acceptDaily(r,!!s.message);
@@ -1995,8 +2011,8 @@ Rectangle {
   onArtworkChanged:refreshCover()
   onAvailableChanged:if(available)refreshCover()
   onVisibleChanged:if(visible)refreshCover()
-  onImageLoaded:{if(app.canvasAttached(coverFade)){if(artwork&&isImageLoaded(artwork)){if(displayedArtwork&&displayedArtwork!==artwork)unloadImage(displayedArtwork);displayedArtwork=artwork;if(!app.playerArtURL)app.playerArtURL=artwork;}else if(artwork&&isImageError(artwork))artDecodeError();requestPaint();}}
-  onPaint:{var c=app.paintContext(coverFade);if(!c)return;c.reset();c.clearRect(0,0,width,height);var shown=(artwork&&isImageLoaded(artwork))?artwork:displayedArtwork;if(!shown||!isImageLoaded(shown))return;
+  onImageLoaded:{if(app.canvasAttached(coverFade)){if(artwork&&isImageLoaded(artwork)){if(displayedArtwork&&displayedArtwork!==artwork)unloadImage(displayedArtwork);displayedArtwork=artwork;if(!app.playerArtURL)app.playerArtURL=artwork;}else if(artwork&&isImageError(artwork)){if(displayedArtwork)unloadImage(displayedArtwork);displayedArtwork="";sampledArtwork="";artDecodeError();}requestPaint();}}
+  onPaint:{var c=app.paintContext(coverFade);if(!c)return;c.reset();c.clearRect(0,0,width,height);var shown=(artwork&&isImageLoaded(artwork))?artwork:displayedArtwork;if(!shown||!isImageLoaded(shown)){c.fillStyle="#2e2e32";c.fillRect(0,0,width,height);c.fillStyle="#7d7d86";c.beginPath();c.arc(150,285,44,0,Math.PI*2);c.fill();c.fillRect(226,130,14,190);c.beginPath();c.moveTo(240,130);c.lineTo(302,166);c.lineTo(302,202);c.lineTo(240,166);c.closePath();c.fill();c.globalCompositeOperation="destination-in";var phFade=c.createLinearGradient(0,240,0,480);phFade.addColorStop(0,"white");phFade.addColorStop(0.25,"rgba(255,255,255,0.86)");phFade.addColorStop(0.55,"rgba(255,255,255,0.48)");phFade.addColorStop(0.8,"rgba(255,255,255,0.16)");phFade.addColorStop(1,"transparent");c.fillStyle=phFade;c.fillRect(0,0,width,height);c.globalCompositeOperation="source-over";return;}
    // Sample only when the album changes, never during a drag or playback tick.
    // A dominant chromatic cluster avoids turning red portrait covers into grey.
    if(sampledArtwork!==shown){c.drawImage(shown,0,0,16,16);app.mediaTint=app.chromaticTint(c.getImageData(0,0,16,16).data)||"#454545";sampledArtwork=shown;}
