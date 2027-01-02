@@ -52,12 +52,11 @@ seconds while cloud playback is active; without this the new player can miss
 the state and `AutoSleepTimer` closes it about ten seconds after the transition.
 
 The probe finds the live QML `dmpapp::BasicPlayerControls` and its
-`dmpapp::AudioSourceMgr`, then keeps a bridge cloud session in the stock
-`AudioSourceMgr` play state. `PowerSave` therefore disables `AutoSleepTimer` for
-the whole session, including when the bridge reports `paused`: suspending a live
-bridge session makes `PlayControllerWrapper` log Suspend/Resume errors and can
-leave the power key unable to wake the display. Display-off still enters the
-partial wakeup state. This avoids changing the Sony bridge ABI.
+`dmpapp::AudioSourceMgr`, then mirrors the bridge's cloud play/pause state into
+the stock `AudioSourceMgr`. While the bridge reports playing, `PowerSave`
+disables `AutoSleepTimer`; while it reports paused, the bridge (in the LMS
+bridge snapshot) allows stock `Suspend/Resume`, so AutoSleep can run normally
+with the display off. This avoids changing the Sony bridge ABI.
 
 - Runtime kill switch: `/data/player-bridge-guard/power-sync-off`. While this
   file exists, object discovery still logs but no `AudioSourceMgr` call is made.
@@ -99,12 +98,12 @@ zig c++ -target arm-linux-gnueabihf.2.23 -shared -fPIC -std=gnu++11 -O2 \
   -o libremix_qml_probe.so
 ```
 
-The unstripped device build for this revision is 297,876 bytes,
-SHA-256 `b4e18244990277f8cb4efa38c4cc35d2c5ae0702c54b804de060b57dc6adb57e`.
-The repository asset is stripped with `zig objcopy --strip-all`: 42,632 bytes,
-SHA-256 `2fd7ff833c6a765683f234a1455e8b9582e03a380f2cf4012a3aaac3324beb7c`.
+The unstripped device build for this revision is 297,956 bytes,
+SHA-256 `4d6620160bd0e20f3c5d7fd0027bac793f772026e6e14e4b01137c47cb3c0904`.
+The repository asset is stripped with `zig objcopy --strip-all`: 42,648 bytes,
+SHA-256 `b55ece3471be54328b0f14c507766ba795b56ee2ff90e8b1d5b1fff30ef622f4`.
 `installer/remix.py` also accepts the previous unstripped and stripped builds
-(`e7569e98...`, `37bcc5f9...`, `7d3499b0...`, `77f124c5...`, `d2c55485...`) so older installations can
+(`e7569e98...`, `37bcc5f9...`, `7d3499b0...`, `77f124c5...`, `d2c55485...`, `2fd7ff83...`) so older installations can
 update in place.
 
 ## Verification
@@ -152,3 +151,10 @@ The legacy `nw_remix`/bootstrap routes have been removed.
   playback continued, and a power-key press restored the display. This replaced
   the earlier (incorrect) LMS playback-wake-lock workaround, which has been
   removed.
+
+## 2027-01-02 paused-session verification
+
+- Paused NetEase session, display off: AutoSleep ran, the bridge allowed stock
+  Suspend/Resume, and the power key restored the display. The paused session
+  resumed normally, and an unchanged volume revision no longer opened the
+  volume panel.

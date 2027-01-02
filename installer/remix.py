@@ -20,10 +20,11 @@ PROBE_SHA256 = {
  '77f124c509bd32927cfec5330eebfaac03357b8b7361a1ce7031bc61d48bd538',
  'd2c5548578e5094d15aab1c54745cc6d8d705e7c5d185c6e003f2de752651bb8',
  '2fd7ff833c6a765683f234a1455e8b9582e03a380f2cf4012a3aaac3324beb7c',
+ 'b55ece3471be54328b0f14c507766ba795b56ee2ff90e8b1d5b1fff30ef622f4',
 }
 REQUIRED = {
  '/system/vendor/sony/plugins/platforms/libqeglfs.so': '3940ef4396467148d5f10f9ae6ae083e1d77d3d66c568ef9bb52cb94878a08f7',
- BASE + '/libremix_qml_probe.so': '2fd7ff833c6a765683f234a1455e8b9582e03a380f2cf4012a3aaac3324beb7c',
+ BASE + '/libremix_qml_probe.so': 'b55ece3471be54328b0f14c507766ba795b56ee2ff90e8b1d5b1fff30ef622f4',
  BASE + '/launcher': '1b4be9ea973a3b8d340a599f313c9a4303f55e0e9400bab7ab17a0abf8c832de',
  BASE + '/network/cloud-player': 'e7cd2ed9eb3d836417c54106bac0f7d16e265f517f54f463f4aca4beeb7c5b68',
 }

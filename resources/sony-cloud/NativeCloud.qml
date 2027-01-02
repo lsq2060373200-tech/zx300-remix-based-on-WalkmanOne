@@ -12,6 +12,7 @@ Rectangle {
  function paintContext(canvas){return canvasAttached(canvas)?canvas.getContext("2d"):null;}
  property string api: ""
  property bool screenOff:false
+ onScreenOffChanged: if(screenOff) volumeVisible=false
  property bool shellReady:false
  property bool closing:false
  property bool sonyAudioReserved:false
@@ -558,6 +559,7 @@ Rectangle {
  property bool fmPreviousOffline:false
  property bool coverMode: false
  property int volumeSeen: -1
+ property int volumeValueSeen: -1
  property bool volumeVisible: false
  property int popupVolume: 31
  property int batteryLevel: -1
@@ -1077,7 +1079,7 @@ Rectangle {
  }
  function openApp(){
   if(opening)return;
-  actionQueue=[];volumeSeen=-1;volumeVisible=false;artRequested="";opening=true;
+  actionQueue=[];volumeSeen=-1;volumeValueSeen=-1;volumeVisible=false;artRequested="";opening=true;
   request("POST","open",{},function(code){
    opening=false;
    if(code!==202){notice="请先暂停 Sony 播放，再打开网易云音乐";return;}
@@ -1680,14 +1682,18 @@ Rectangle {
    thumbnailSeen=s.thumbnailRevision;
   }
   var vr=typeof s.volumeRevision==="number"?s.volumeRevision:0;
-  if(volumeSeen>=0&&vr!==volumeSeen&&s.active)showVolume(s.player.volume);
+  var vv=s.player&&typeof s.player.volume==="number"?s.player.volume:app.popupVolume;
+  // A resume can reload the same volume (mode/route resync) and bump the
+  // revision without a user-visible volume change. Only open the panel when
+  // the value actually changed and the display is not off.
+  if(volumeSeen>=0&&vr!==volumeSeen&&s.active&&vv!==volumeValueSeen&&!app.screenOff)showVolume(vv);
   var refreshAfterBatch=cachedList&&batchRunning&&(!s.batch||!s.batch.running);
   if(refreshAfterBatch)cacheFetchPending=true;
   var first=firstStatus;firstStatus=false;
   // status holds the last completed command, even across closing and reopening
   // the app. Snapshot it once, without replaying selection, login or logout.
   if(first)seen=s.revision;
-  volumeSeen=vr;syncSharedNetwork(s);sessionData=s;if(fmMode)fmTick();if(s.active&&cacheFetchPending&&!s.busy&&!pending&&(page==="cache-settings"||(page==="list"&&listing==="cached")))fetchCache();if(s.active)ensureArt();
+  volumeSeen=vr;volumeValueSeen=vv;syncSharedNetwork(s);sessionData=s;if(fmMode)fmTick();if(s.active&&cacheFetchPending&&!s.busy&&!pending&&(page==="cache-settings"||(page==="list"&&listing==="cached")))fetchCache();if(s.active)ensureArt();
   restoreSession(s,s.revision!==seen);
   if(!s.active){
    if(audioReleased(s)||(!closing&&!s.pcm4Open&&!(s.player&&s.player.running)))visible=false;
