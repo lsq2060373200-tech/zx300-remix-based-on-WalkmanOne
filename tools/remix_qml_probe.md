@@ -46,6 +46,11 @@ call `PlayController_Suspend`; the next wake calls `PlayController_Resume`. The
 bridge blocks the stock state change, so the resume can fail and the player can
 be closed, leaving the display or audio stuck.
 
+An automatic track transition also rebuilds the stock player while the bridge
+stays in the same play state. The probe therefore reasserts `kPlay` every two
+seconds while cloud playback is active; without this the new player can miss
+the state and `AutoSleepTimer` closes it about ten seconds after the transition.
+
 The probe finds the live QML `dmpapp::BasicPlayerControls` and its
 `dmpapp::AudioSourceMgr`, then mirrors the bridge's cloud play/pause state into
 the stock `AudioSourceMgr`. While cloud audio is playing, `PowerSave` sees a
@@ -138,3 +143,11 @@ After `first_install.py verify`, the `finalize` subcommand patches the boot
 initrd to a Remix-only init service, removes the Wampy payload, and restores the
 Sony `*_vendor` files while leaving the standard ADB configuration in place.
 The legacy `nw_remix`/bootstrap routes have been removed.
+
+## 2027-01-02 track-transition verification
+
+- Two-track auto sequence with the display off: the probe reasserted `kPlay`
+  every two seconds across the track transition; `AutoSleepTimer` stayed off,
+  playback continued, and a power-key press restored the display. This replaced
+  the earlier (incorrect) LMS playback-wake-lock workaround, which has been
+  removed.

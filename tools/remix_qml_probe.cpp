@@ -88,6 +88,7 @@ QPointer<QObject> gAudioSource;
 std::atomic<int> gPowerDesired(-1);
 std::atomic<bool> gPowerCloudSeen(false);
 int gPowerApplied = -1;
+time_t gPowerLastApply = 0;
 bool gPowerFoundLogged = false;
 time_t gPowerMissingLogged = 0;
 bool gPowerDisabledLogged = false;
@@ -266,7 +267,7 @@ static bool ensurePowerObjects()
     return true;
 }
 
-static bool invokeAudioState(int state)
+static bool invokeAudioState(int state, bool verbose)
 {
     QObject *object = gAudioSource.data();
     if (!object)
@@ -295,8 +296,10 @@ static bool invokeAudioState(int state)
             ? QByteArray("PlayState") : QByteArray("dmpapp::PlayState");
         bool ok2 = method.invoke(object, Qt::DirectConnection,
                                  QGenericArgument(alternate.constData(), &value));
-        probeLog("power-sync invoke fallback type=%s ok=%d",
-                 alternate.constData(), ok2 ? 1 : 0);
+        if (verbose) {
+            probeLog("power-sync invoke fallback type=%s ok=%d",
+                     alternate.constData(), ok2 ? 1 : 0);
+        }
         return ok2;
     }
     probeLog("power-sync invoke failed: slot not found");
@@ -306,8 +309,17 @@ static bool invokeAudioState(int state)
 static void powerSyncTick()
 {
     int desired = gPowerDesired.load();
-    if (desired < 0 || desired == gPowerApplied)
+    if (desired < 0)
         return;
+    time_t now = time(nullptr);
+    if (desired == gPowerApplied) {
+        /* A track transition can rebuild the stock player while the bridge
+         * stays in the same play state. Reassert play every 2 seconds so
+         * PowerSave never starts AutoSleepTimer from stale player state. */
+        if (desired != 1 || now - gPowerLastApply < 2)
+            return;
+    }
+    bool changed = (desired != gPowerApplied);
     if (!ensurePowerObjects())
         return;
     if (access(kPowerSyncOff, F_OK) == 0) {
@@ -317,9 +329,11 @@ static void powerSyncTick()
         }
         return;
     }
-    if (invokeAudioState(desired)) {
+    if (invokeAudioState(desired, changed)) {
         gPowerApplied = desired;
-        probeLog("power-sync applied state=%d", desired);
+        gPowerLastApply = now;
+        if (changed)
+            probeLog("power-sync applied state=%d", desired);
     }
 }
 
