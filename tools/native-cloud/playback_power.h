@@ -35,10 +35,13 @@ static void playback_lease_update(struct playback_lease *lock,bool hold,uint64_t
     lock->expires=t+lock->ttl;
     lock->retry=0;
 }
-static void native_wake(bool hold){
+static void native_wake_leases(bool hold,bool stream_hold){
     uint64_t t=now();
     playback_lease_update(&playback_lock,hold,t);
-    bool stream=hold&&(native.waiting||native.player>0)&&
+    bool stream=stream_hold&&(native.waiting||native.player>0)&&
                 (native.stream.pid>0||native.prefetch.pid>0);
     playback_lease_update(&stream_lock,stream,t);
+}
+static void native_wake(bool hold){
+    native_wake_leases(hold,hold);
 }

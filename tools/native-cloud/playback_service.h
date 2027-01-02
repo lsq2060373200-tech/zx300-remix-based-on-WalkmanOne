@@ -764,7 +764,7 @@ static void native_tick(void){
 #ifdef NETEASE_KEEP_SONGS
  batch_tick();
 #endif
- native_wake(native_should_wake());
+ native_wake_leases(native_should_wake(),native_stream_should_wake());
  native_save_tick();
  native_mode_tick();
  /* A missing UI heartbeat expires only idle sessions, not ongoing playback,

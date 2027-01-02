@@ -1,10 +1,20 @@
 /* SPDX-License-Identifier: MIT. Service-thread owner of the worker, decoder,
  * retry timers and output handoff. Never advance a queue on EOF alone. */
+static bool native_pause_pending(void){
+    return native.player>0&&((native.session.pending&(1u<<PB_PAUSE))||
+                            native.pause_deadline||native.pcm4_open);
+}
 static bool native_should_wake(void){
     if(decoder_power_pending())return decoder_power_hold();
-    bool pause_pending=native.player>0&&((native.session.pending&(1u<<PB_PAUSE))||
-                                      native.pause_deadline||native.pcm4_open);
-    return native.active&&native_playback_pending()&&(!native.paused||pause_pending);
+    /* Normal cloud playback is kept awake by the QML probe's PlayState sync.
+     * The native playback lease remains for decoder power handoff and the
+     * short pause handoff until the child confirms audio release. */
+    return native.active&&native_pause_pending();
+}
+static bool native_stream_should_wake(void){
+    return native.active&&(native.waiting||native.player>0)&&
+           (native.stream.pid>0||native.prefetch.pid>0)&&
+           (!native.paused||native_pause_pending());
 }
 static enum playback_phase native_phase(void){
     if(!native.active)return PB_IDLE;
@@ -240,6 +250,6 @@ static void native_playback_tick(void){
             native_stream_failure("audio_download_timeout\ndownload_retryable=1");
         }else native_decoder_failure("播放长时间无进度，已停止并保留位置");
     }
-    native_wake(native_should_wake());
+    native_wake_leases(native_should_wake(),native_stream_should_wake());
     native_trace_tick();
 }
